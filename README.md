@@ -53,3 +53,19 @@ Powered by **Python, OpenCV, and Google MediaPipe**, the system tracks 21 hand l
 - Working webcam-based gesture controller with 3–4 stable gestures using Python, OpenCV, and MediaPipe.
 - Interactive 3D scene (Three.js/Unity) or desktop controller supporting gesture-based interaction.
 - Clean GitHub repository with `README.md`, short project notes (tools used, challenges faced, and what you learned), and a 2-minute demo video showing the hand movements and corresponding screen interactions.
+
+## Proposed Implementation Plan
+
+1. Codebase Exploration: Understand the existing project architecture, gesture recognition pipeline, and 3D interaction system.
+
+2. System Analysis: Study how OpenCV and MediaPipe handle hand tracking, landmark detection, and gesture classification.
+
+3. Implementation: Identify areas for improvement and implement the proposed changes while maintaining the existing functionality.
+
+4. Testing & Optimization: Test gesture recognition, interaction accuracy, and system performance under different conditions.
+
+5. Documentation: Update the README with implementation details, changes made, and instructions for using the improved system.
+
+Expected Outcome
+
+A more reliable, efficient, and user-friendly gesture-based desktop controller.
