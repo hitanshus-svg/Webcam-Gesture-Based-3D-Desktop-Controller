@@ -53,3 +53,24 @@ Powered by **Python, OpenCV, and Google MediaPipe**, the system tracks 21 hand l
 - Working webcam-based gesture controller with 3–4 stable gestures using Python, OpenCV, and MediaPipe.
 - Interactive 3D scene (Three.js/Unity) or desktop controller supporting gesture-based interaction.
 - Clean GitHub repository with `README.md`, short project notes (tools used, challenges faced, and what you learned), and a 2-minute demo video showing the hand movements and corresponding screen interactions.
+
+## My Implementation Plan
+
+**Approach:** I will build the project as two separate parts so the integration can be swapped easily:
+1. **Gesture detection:** webcam frames go through MediaPipe Hands (21 landmarks), and a feature layer turns the landmarks into finger states and a pinch measurement.
+2. **Action layer:** recognized gestures are mapped to actions (desktop control or a 3D scene).
+
+**Gesture recognition:** Rules use 3D joint angles and hand-size-normalised distances instead of raw pixel positions, so detection keeps working when the hand is tilted, rotated or at a different distance from the camera. Target gestures: Pinch, Open Palm, Peace Sign and Pointing. A short majority-vote window and a delay before switching gestures will stop flickering.
+
+**Integration:** I will first build the PyAutoGUI desktop controller (slides, volume, media) as a guaranteed working version, then build the Three.js scene connected through a Python WebSocket server to grab, rotate and zoom a 3D object. The desktop controller stays as a fallback mode.
+
+**Timeline:**
+- Week 1: Hand tracking, finger and pinch features, gesture rules, smoothing, desktop control.
+- Week 2: Three.js scene and WebSocket link, HUD with the active gesture and confidence, testing in different lighting, README, project notes and the 2-minute demo video.
+- Weeks 3-4 are kept as buffer for tuning and fixes.
+
+**Tools:** Python 3.11, OpenCV, MediaPipe, PyAutoGUI, WebSockets, Three.js.
+
+**Current progress:** Webcam capture and live hand skeleton tracking at 20+ FPS on a CPU-only laptop, plus finger-state and pinch measurements, are working locally.
+
+**Possible challenges:** Reliable thumb detection, gesture flicker, matching MediaPipe coordinates to Three.js, and varying lighting. I will tune thresholds using logged real-world values and test in different lighting.
