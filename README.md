@@ -1,55 +1,36 @@
-# Webcam-Gesture-Based-3D/Desktop-Controller
+# Webcam Gesture-Based 3D Ice Magic Controller
 
-A real-time Computer Vision project that turns an ordinary laptop webcam into a futuristic gesture-based controller. Using natural hand movements, users can interact with their computer or virtual 3D environments without requiring a mouse, keyboard, or additional hardware.
+A small, winter-themed 3D hand-gesture controller built with Python, OpenCV, and MediaPipe Tasks. Instead of regular keyboard shortcuts or plain blocks, each hand gesture triggers a simple ice-themed effect—like starting snow, pausing it, putting a snowflake on your palm, or building and melting a 3D snowman.
 
-Powered by **Python, OpenCV, and Google MediaPipe**, the system tracks 21 hand landmarks in real time and recognizes gestures such as Pinch, Open Palm, Peace Sign, and Pointing. These gestures are translated into actions like grabbing, moving, rotating, and scaling objects in a virtual 3D environment.
+## Gesture Ideas
 
-## Tech Stack
+| Gesture | Pose | What It Does |
+| :--- | :--- | :--- |
+| **Pointing** | Index finger extended | Starts snowfall and leaves a light trail from the index tip |
+| **Pinch** | Thumb and index together | Stops/freezes snowfall in place |
+| **Open Palm** | All five fingers open | Shows a spinning giant snowflake over the palm |
+| **Closed Fist** | Fingers curled in | Builds a 3D snowman step by step from the ground |
+| **Peace Sign** | Index and middle extended | Melts the snowman back down |
 
-- **Programming Language:** Python
-- **Computer Vision:** OpenCV
-- **Hand Tracking:** Google MediaPipe
-- **Gesture Recognition:** Landmark geometry, distance and angle-based calculations
-- **3D Integration:** Three.js / Unity / PyGame
-- **Communication (Optional):** Python WebSockets
-- **Desktop Controls (Optional):** PyAutoGUI
+## How I Plan to Build It
 
-## Prerequisites & What You'll Learn
+1. **Hand Tracking (`OpenCV` + `MediaPipe Tasks`)**
+   * Read frames from the webcam, flip them horizontally so movement feels natural, and run `HandLandmarker` in `VIDEO` mode with `time.perf_counter()` timestamps.
+   * Pull out the 21 `(cx, cy)` pixel landmarks each frame, keeping track of points like the index fingertip (`8`) and palm area (`9`).
 
-- **Prerequisites:** Basic Python knowledge (variables, loops, functions). No prior Computer Vision experience required.
-- **What You'll Learn:** Real-time webcam processing, hand landmark detection, gesture classification, coordinate mapping, gesture smoothing, and connecting Computer Vision systems to interactive 3D environments.
+2. **Gesture Rules & Smoothing (`NumPy`)**
+   * Detect the five gestures using simple finger-extension checks and thumb-index distance (scaled roughly by hand size so distance from the camera doesn't throw it off too much).
+   * Add a bit of frame debouncing and smoothing so gestures don't flicker every other frame.
 
-## 4-Week Roadmap (Learn + Build)
+3. **3D Scene & Visuals**
+   * Send gesture states and hand coordinates (for example over WebSockets to a Three.js scene) to handle snowfall, the palm snowflake, and snowman build/melt animations, while keeping an OpenCV preview window for debugging.
 
-- **Week 1 — Webcam & Hand Tracking Setup:** Set up Python, OpenCV, and MediaPipe. Access the laptop webcam and display all 21 hand landmarks with a live skeleton overlay.
-  - *Milestone:* Smooth real-time hand tracking at approximately 30 FPS on a normal CPU.
+## 4-Week Plan
 
-- **Week 2 — Gesture Recognition (Core MVP):** Implement geometric rules to recognize 3–4 gestures: Pinch, Open Palm, Peace Sign, and Pointing. Add smoothing and debouncing to avoid accidental or flickering detections.
-  - *Milestone:* Live on-screen gesture recognition with stable detection.
+* **Week 1:** Set up Python, OpenCV, and MediaPipe (`hand_landmarker.task`), draw the 21-point hand skeleton on the webcam feed, and check real-time FPS on CPU.
+* **Week 2:** Write the gesture checks for Pointing, Pinch, Open Palm, Closed Fist, and Peace Sign, and add basic smoothing/debouncing.
+* **Week 3:** Hook the gestures up to a 3D winter scene for snowfall, palm snowflake rendering, and snowman build/melt states.
+* **Week 4:** Clean up the on-screen status display, adjust thresholds for different lighting, and test the full flow.
 
-- **Week 3 — 3D / Computer Control Integration:** Connect recognized gestures to an interactive environment. Use Three.js with WebSockets or Unity to grab, move, rotate, and scale virtual objects. Alternatively, use PyAutoGUI for desktop controls.
-  - *Milestone:* Successfully interact with a virtual 3D object or computer application using webcam gestures.
-
-- **Week 4 — Polish & Demo:** Improve tracking stability, add a clean HUD displaying the active gesture and tracking status, tune sensitivity, and test under different lighting conditions.
-  - *Milestone:* A polished gesture controller ready for demonstration.
-
-## How to Get Started & Contribute
-
-1. **Fork** this repository to your own GitHub account.
-2. Open an **initial Pull Request (PR) against `main`** containing just a `README.md` with your brief implementation plan and proposed approach. It doesn't need to be final yet.
-3. Once your initial PR is submitted, a separate branch named after your GitHub username will be created in this repository, and your PR will be redirected to that branch.
-4. For all subsequent work, submit PRs targeting **your own branch** (not `main`) with small, clear commits.
-
-## Learning & Implementation Resources
-
-- **MediaPipe Hand Landmarker:** [Google MediaPipe Hands Guide](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker)
-- **OpenCV:** [freeCodeCamp OpenCV Python Tutorial](https://www.youtube.com/watch?v=oXlwWbU8l2o)
-- **Three.js:** [Three.js Fundamentals](https://threejs.org/manual/#en/fundamentals)
-- **Python WebSockets:** [WebSockets Documentation](https://websockets.readthedocs.io/)
-- **PyAutoGUI:** [PyAutoGUI Documentation](https://pyautogui.readthedocs.io/en/latest/)
-
-## Deliverables
-
-- Working webcam-based gesture controller with 3–4 stable gestures using Python, OpenCV, and MediaPipe.
-- Interactive 3D scene (Three.js/Unity) or desktop controller supporting gesture-based interaction.
-- Clean GitHub repository with `README.md`, short project notes (tools used, challenges faced, and what you learned), and a 2-minute demo video showing the hand movements and corresponding screen interactions.
+## Running Week 1
+in my main branch in fork I've already completed week 1 exercises.
