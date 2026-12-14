@@ -53,3 +53,17 @@ Powered by **Python, OpenCV, and Google MediaPipe**, the system tracks 21 hand l
 - Working webcam-based gesture controller with 3–4 stable gestures using Python, OpenCV, and MediaPipe.
 - Interactive 3D scene (Three.js/Unity) or desktop controller supporting gesture-based interaction.
 - Clean GitHub repository with `README.md`, short project notes (tools used, challenges faced, and what you learned), and a 2-minute demo video showing the hand movements and corresponding screen interactions.
+
+## Proposed Approach & Implementation Plan
+
+### 1. How the System Will Work
+I will break the project into small, easy-to-test Python files:
+- **Webcam & Hand Tracking (`tracker.py`):** Capture video using OpenCV and use Google MediaPipe to detect the 21 hand landmarks on screen.
+- **Simple Gesture Logic (`gestures.py`):** Use basic distance and position checks between finger landmarks to detect Pinch, Open Palm, Peace Sign, and Pointing, with simple frame-averaging so gestures don't flicker.
+- **Desktop / 3D Control (`controller.py`):** Start by mapping gestures to basic desktop actions using `PyAutoGUI` (like moving the cursor or clicking), and then connect it to a simple 3D scene (PyGame or Three.js) to move and zoom an object.
+
+### 2. Step-by-Step Plan
+- **Step 1:** Get the webcam feed running in Python and draw the 21 MediaPipe hand points smoothly.
+- **Step 2:** Write simple `if/else` distance rules for 3–4 gestures and print the detected gesture name on the video feed.
+- **Step 3:** Add basic smoothing (requiring a gesture to hold for a few frames before triggering) so controls feel steady.
+- **Step 4:** Connect those gestures to control a 3D object or desktop cursor, and add clear on-screen labels.
