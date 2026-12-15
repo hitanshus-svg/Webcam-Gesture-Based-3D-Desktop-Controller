@@ -33,12 +33,8 @@ Powered by **Python, OpenCV, and Google MediaPipe**, the system tracks 21 hand l
 - **Week 4 — Polish & Demo:** Improve tracking stability, add a clean HUD displaying the active gesture and tracking status, tune sensitivity, and test under different lighting conditions.
   - *Milestone:* A polished gesture controller ready for demonstration.
 
-## How to Get Started & Contribute
-
-1. **Fork** this repository to your own GitHub account.
-2. Open an **initial Pull Request (PR) against `main`** containing just a `README.md` with your brief implementation plan and proposed approach. It doesn't need to be final yet.
-3. Once your initial PR is submitted, a separate branch named after your GitHub username will be created in this repository, and your PR will be redirected to that branch.
-4. For all subsequent work, submit PRs targeting **your own branch** (not `main`) with small, clear commits.
+## Getting Started
+Creating a Pull Request
 
 ## Learning & Implementation Resources
 
