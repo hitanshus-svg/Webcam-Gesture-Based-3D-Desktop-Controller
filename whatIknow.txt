@@ -1,0 +1,235 @@
+
+from pathlib import Path
+
+import cv2 as cv
+
+import mediapipe as mp
+import numpy as np
+#Gives a short nickname to BaseOptions (used for core settings like where the model file is).
+BaseOptions = mp.tasks.BaseOptions
+#Gives a short nickname to the main hand-tracking detector class.
+HandLandmarker = mp.tasks.vision.HandLandmarker
+#Gives a short nickname to the settings box where you bundle your hand-tracking preferences.
+HandLandmarkerOptions = mp.tasks.vision.HandLandmarkerOptions
+#Gives a short nickname to the mode choices (single image, video/webcam, or async live stream).
+VisionRunningMode = mp.tasks.vision.RunningMode
+#Starts at the folder where this Python file (__file__) lives, then steps into models/hand_landmarker.task. 
+model_path = Path(__file__).resolve().parent / "models" / "hand_landmarker.task"
+#Starts filling out the settings form for HandLandmarker
+options = HandLandmarkerOptions(
+    #Converts model_path to plain text (str(...)) and hands it over so MediaPipe knows which .task model weights to load.
+    base_options=BaseOptions(model_asset_path=str(model_path)),
+    #Tells MediaPipe you'll be feeding video/webcam frames in order with timestamps
+    running_mode=VisionRunningMode.VIDEO,
+    #Tells MediaPipe to track up to 2 hands at once.
+    num_hands=2,
+)
+#Loads the model using your options, creates landmarker, 
+# and uses with so MediaPipe automatically cleans up memory/resources when you leave this block.
+#Prints a confirmation message so you know the model loaded cleanly before adding the webcam loop.
+with HandLandmarker.create_from_options(options) as landmarker:
+    print("HandLandmarker initialized successfully from:", model_path)
+    #0 represents webcam
+    capture = cv.VideoCapture(0)
+    while True:
+        isTrue, frame= capture.read()
+        cv.imshow('WebCam',frame)
+        if cv.waitKey(1) & 0xFF == ord('q'):
+            break
+        capture.release()
+        cv.destroyAllWindows()
+
+
+Why: OpenCV reads webcam frames as NumPy arrays with channels ordered BGR (Blue, Green, Red), while MediaPipe expects standard RGB (Red, Green, Blue) so its model interprets colors properly.
+
+Result: Creates a new RGB NumPy array (rgb_frame) without altering frame (so cv.imshow('WebCam', frame) still displays your mirrored BGR image normally).
+
+landmarker doesn't take a raw OpenCV/NumPy image directly—it expects a MediaPipe mp.Image wrapper that pairs the pixel buffer with its color format.
+image_format=mp.ImageFormat.SRGB tells MediaPipe the incoming pixel layout is sRGB (3 channels, RGB order).
+
+data=rgb_frame passes the actual (height, width, 3) uint8 array from Line 1.
+
+Because you configured HandLandmarker with running_mode=VisionRunningMode.VIDEO, detect_for_video is the method used for sequential video/webcam frames (using temporal tracking across frames rather than treating each frame as an isolated photo).
+mp_image is the wrapped frame from Line 2.
+
+timestamp_ms is an integer timestamp in milliseconds that must strictly increase from one frame to the next (otherwise MediaPipe will complain about non-monotonic timestamps).
+
+detection_result stores the output for that frame—containing detected hand landmarks (normalized x, y, z coordinates for each of the 21 points), world landmarks, and handedness (Left / Right) if hands are found.
+
+BIG OVERVIEW.
+Think of your script as a real-time assembly line running inside a while True loop:
+
+Setup (before the loop): Load the .task model file, configure MediaPipe for sequential video frames, and open your webcam + timer.
+
+Capture & Orient: Grab one frame from the camera, make sure it's valid, and mirror it horizontally so moving your hand right moves things right on screen.
+
+Time-Stamp & Convert: Compute a strictly increasing millisecond timestamp and convert the image from OpenCV's BGR order to MediaPipe's RGB format.
+
+Infer & Display: Hand the frame + timestamp to landmarker.detect_for_video(...) to get detection_result, draw the window with cv.imshow, and listen for 'q' to quit cleanly
+
+OVERVIEW OVER 
+
+
+static_image_mode: It is used to specify whether the input images must be treated as static images or as a video stream. The default value is False.
+model_complexity: It is used to specify the complexity of the pose landmark model: 0, 1, or 2. As the model complexity of the model increases the landmark accuracy and latency increase. The default value is 1.
+smooth_landmarks: This parameter is used to reduce the jitter in the prediction by filtering pose landmarks across different input images. The default value is True.
+min_detection_confidence: It is used to specify the minimum confidence value with which the detection from the person-detection model needs to be considered as successful. Can specify a value in [0.0,1.0]. The default value is 0.5.
+min_tracking_confidence: It is used to specify the minimum confidence value with which the detection from the landmark-tracking model must be considered as successful. Can specify a value in [0.0,1.0]. The default value is 0.5.
+Normalized [0.0, 1.0] Coordinates:
+MediaPipe HandLandmarker returns each landmark's x and y normalized to the image's width and height (0.0 is the left/top edge, 1.0 is the right/bottom edge). That makes the model resolution-independent, but OpenCV drawing and gesture math (like pixel distances or angles) usually want actual pixel positions.
+
+Nesting Structure of detection_result.hand_landmarks:
+
+Outer list: one entry per detected hand (0, 1, or up to num_hands—2 in your code).
+
+Inner list: 21 landmarks (index 0 to 20), where each landmark object lm has .x, .y, and .z.
+
+Scaling to Frame Pixels:
+From frame.shape, you get (height, width, channels) (note that height comes first and width second). Multiplying lm.x * width and lm.y * height maps normalized values back onto your webcam frame, and int(...) converts them to integer pixel coordinates (cx, cy) required by functions like cv.circle and cv.line.
+
+
+
+
+
+HANDGESTUREPART 
+There are basically two processes where it's either pixel first or it is landmark first, so there are two approaches to doing this. 
+Pixelsfirst: We're taking the RGB matrices exactly and using them to perform this classification for peace signs, etc. 
+
+Landmark first: We pass it through a much simpler neural network when we have landmarks in order to be able to identify these hand gestures. 
+much simpler. pixels first is difficult due to changes in color shape etc differing from human to human
+feed forward neural networks.
+
+1. Let's talk about pointing. We will have MCP, PIP, and TIP angles. MCP is basically where the finger meets the palm. PIP is the first joint, and TIP is the tip of the finger. These are all as per the image that I will attach of the hand, so that there is better clarity for the angles that we are talking about. For an index finger, the angle is going to be roughly 150 to 180° because it's going to be straight.
+Formation of an angle means that there is going to be one vector that goes down from the PIP, which is like MCP - PIP, and the second vector is going to go forward. It's going to be tip - PIP, and the angle between these vectors is going to be almost 150 to 180° so that we are able to say that it's straight extended. When we talk about the fingers being curled or bent, then this angle at PIP drops quite low, almost less than 115°. 
+How It Shows Up in Your FunctionIn _angle_deg(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> float:   Each point (a, b, c) is a small 1D array holding one landmark's coordinates—like [x, y] (shape (2,)) or [x, y, z] (shape (3,)).: np.ndarray after a, b, and c is just a type hint telling readers and editors (like VS Code) what kind of object those parameters are expected to be. Python doesn't enforce type hints at runtime—they're there for clarity.   Why Use np.ndarray Instead of a Plain Python List?If a and b are plain Python lists like [120.0, 240.0] and [140.0, 200.0], doing a - b raises a TypeError because Python doesn't know how to subtract two lists element-by-element.With np.ndarray:v1 = a - b subtracts x from x and y from y in one shot ([120 - 140, 240 - 200] → [-20.0, 40.0]).np.linalg.norm(v1) computes the vector's length ($\sqrt{x^2 + y^2}$) directly.np.dot(v1, v2) computes the dot product cleanly.Quick Mental ModelPython list ([x, y]): A general container of items.np.ndarray: A numerical vector/matrix built for fast coordinate and linear-algebra math.   
+n1 = np.linalg.norm(v1) computes the length (magnitude) of the vector v1—that is, the straight-line Euclidean distance from the origin (0, 0) to point v1 = (dx, dy).   
+cos_theta = np.clip(cos_theta, -1.0, 1.0) clamps (restricts) cos_theta so it stays strictly inside the valid range [-1.0, 1.0].
+
+2.Tip-to-tip closeness: The thumb tip (4) and index tip (8) are close together.
+Scale normalization (crucial): Raw pixel distance changes if you move your hand closer to or farther from the webcam. To make it distance-invariant, divide dist(lm[4], lm[8]) by a palm scale reference—such as the distance from wrist (0) to middle MCP (9) (or 0 to 5).
+Avoid open-palm / pointing false positives: When the index finger is straight/extended (angle_deg(pts[5], pts[6], pts[8]) is large, e.g., > 150°), your thumb and index can occasionally pass near each other while still looking like pointing or an open hand. Requiring the index finger not to be fully straight (or requiring a tight pinch_ratio) keeps Pinch crisp and distinct from Pointing.
+
+
+#PROBLEM ENCOUNTERED 
+pinch angle for index 155 is too greater it can be closer to 180
+thumbs up and fist were also being targeting as pinching.
+tried changing threshhold to 0.25 then instead of pinch/pinch threshhold changed it to pinch<pinch threshhold and it workd.
+
+even when pointing there was overlap of pointing and open palm
+if elif else used
+There were problems in the gesture scene. Even in the demonstration, the fist and pinch are becoming really close, but initially, it was very difficult for me to rectify. Now there is some rectification, but it is not entirely rectified. That was an issue that I faced.
+
+For pinching, a 155° angle was too great for the finger to recognize pinching. It had to be very close to 180° for the pinch to be recognized. That was the angle part that I was struggling with.
+
+Initially, also, thumbs up and fist were being targeted as pinching, so I had to add certain distances in the code to make sure that thumbs up was not being recognized as pinching. Fist is still being recognized as pinching, but I had to change the threshold repeatedly so there was more nuance in differentiating between the two.
+
+I also did not use `if` and `elif` sequences for gesture capturing, because of which it was kind of layering gesture labels on top of one another, and that got really messy to take care of. These were the primary problems that I underwent while doing this.
+
+ 
+fist 145 degree was a problem had to extend it to 160 
+
+it was taking thumbs up as fist 
+thumb tucked i.e its distance was also compared to a ratio to make sure that doesnt happen
+
+#Let's take a moment to explain what's going on here. We have now set up the scene, our camera and the renderer.
+
+There are a few different cameras in three.js. For now, let's use a PerspectiveCamera.
+The first attribute is the field of view. FOV is the extent of the scene that is seen on the display at any given moment. The value is in degrees.
+The second one is the aspect ratio. You almost always want to use the width of the element divided by the height, or you'll get the same result as when you play old movies on a widescreen TV - the image looks squished.
+The next two attributes are the near and far clipping plane. What that means, is that objects further away from the camera than the value of far or closer than near won't be rendered. You don't have to worry about this now, but you may want to use other values in your apps to get better performance.
+Next up is the renderer. In addition to creating the renderer instance, we also need to set the size at which we want it to render our app. It's a good idea to use the width and height of the area we want to fill with our app - in this case, the width and height of the browser window. For performance intensive apps, you can also give setSize smaller values, like window.innerWidth/2 and window.innerHeight/2, which will make the app render at quarter size.
+If you wish to keep the size of your app but render it at a lower resolution, you can do so by calling setSize with false as updateStyle (the third argument). For example, setSize(window.innerWidth/2, window.innerHeight/2, false) will render your app at half resolution, given that your <canvas> has 100% width and height.
+Last but not least, we add the renderer element to our HTML document. This is a <canvas> element the renderer uses to display the scene to us.
+"That's all good, but where's that cube you promised?" Let's add it now.
+
+To create a cube, we need a BoxGeometry. This is an object that contains all the points (vertices) and fill (faces) of the cube. We'll explore this more in the future.
+In addition to the geometry, we need a material to color it. Three.js comes with several materials, but we'll stick to the MeshBasicMaterial for now. All materials take an object of properties which will be applied to them. To keep things very simple, we only supply a color attribute of 0x00ff00, which is green. This works the same way that colors work in CSS or Photoshop (hex colors).
+The third thing we need is a Mesh. A mesh is an object that takes a geometry, and applies a material to it, which we then can insert to our scene, and move freely around.
+By default, when we call scene.add(), the thing we add will be added to the coordinates (0,0,0). This would cause both the camera and the cube to be inside each other. To avoid this, we simply move the camera out a bit
+
+
+This will create a loop that causes the renderer to draw the scene every time the screen is refreshed (on a typical screen this means 60 times per second). If you're new to writing games in the browser, you might say "why don't we just create a setInterval ?" The thing is - we could, but requestAnimationFrame which is internally used in WebGLRenderer has a number of advantages. Perhaps the most important one is that it pauses when the user navigates to another browser tab, hence not wasting their precious processing power and battery life.
+
+#WEBSOCKETS 
+WebSockets give a persistent, bidirectional, full-duplex connection for real-time apps, outperforming HTTP polling and SSE; a Node.js server using the ws library was started.
+
+
+
+Why WebSockets: Real-Time Use Cases
+
+Real-time apps need frequent client-server data exchange; repeated HTTP requests work but a persistent WebSocket connection is better.
+
+Examples: trading apps (index, stock values), messaging web apps like WhatsApp or Telegram, multiplayer games.
+
+Wall Street Journal pages update index data live via WebSockets, shown in the browser Network tab's WebSocket section.
+
+Red messages come from the server; blue ones are sent by the client browser
+
+Inspect plus refresh shows whether any site opens a WebSocket connection
+
+
+
+How HTTP Works and Its Limits
+
+HTTP: client sends request, TCP connection opens, server responds, connection closes; new data needs a new request.
+
+HTTP is unidirectional and stateless; extra data must be resent each request as headers. Fine for most sites like Amazon or Apple.
+
+For real-time chat or trading, constant repeated requests become a nuisance.
+
+
+
+Polling and Server-Sent Events
+
+Short polling sends requests at fixed intervals (e.g., half or one second); empty responses waste a lot of resources.
+
+Long polling waits longer for a response, but after a timeout the request must be resent.
+
+Server-Sent Events (SSE): one-way connection where only the server pushes data, so less suited to chat or trading.
+
+SSE suits Instagram Lives, mass notifications and news broadcasting; ChatGPT uses SSE, not WebSockets.
+
+
+
+How WebSockets Work
+
+WebSockets create a persistent, bidirectional, full-duplex connection, like a phone call where either side can talk anytime.
+
+Client first sends an HTTP handshake request with an Upgrade header; server agrees with status 101 (Switching Protocols).
+
+Interview point: the first WebSocket request is actually an HTTP request
+
+Comparison: HTTP is like email, stateless, unidirectional, half duplex; WebSocket is stateful, bidirectional, full duplex.
+
+
+
+Building a WebSocket Server in Node.js
+
+WebSocket is a protocol usable from many languages (Go, C#); the demo uses Node.js for its npm libraries.
+
+Uses the ws library; created a server folder inside 'websocket AC' with index.js, optional separate client folder.
+
+Initialization of the server project began as the transcript ends.
+https://www.youtube.com/watch?v=favi7avxIag
+
+#CODE 
+connected_clients = set(): Keeps track of every active browser tab (or client) connected to the WebSocket server. A set makes adding and removing clients fast and prevents duplicates.
+ws_loop = None is just a placeholder variable that gets filled once the background WebSocket server starts. Your camera loop uses it later to push gesture updates into that server's task queue from a different thread.
+websockets.serve calls _ws_handler for that client and adds websocket to connected_clients.
+async for _ in websocket: pass waits while the socket stays open (in case the client sends anything or disconnects).
+When you close or refresh the browser tab, the loop exits and the finally block removes that dead socket via .discard(...) so we don't try sending to closed connections.
+list(connected_clients)? Iterating directly over a set while another client connects or disconnects can cause runtime errors; copying to a list snapshots the current clients safely.
+asyncio.gather(..., return_exceptions=True): Sends payload to all connected clients concurrently. If one client drops mid-send, return_exceptions=True prevents a single bad socket from crashing the broadcast for everyone else.
+Your while True: OpenCV loop isn't async, so it calls a regular function send_gesture("closed fist")
+Wraps the string into {"gesture": "closed fist"} so main.js gets a structured message (JSON.parse(event.data)).
+run_coroutine_threadsafe hands a message from your normal camera code to the background WebSocket server safely across threads. Because both run at the same time, queuing the send task this way avoids thread collisions.
+Creates a fresh asyncio loop (new_event_loop) and binds it to the new thread (set_event_loop) and saves it in ws_loop
+websockets.serve(...): Opens the WebSocket listener on ws://localhost:8765 and attaches _ws_handler to incoming connections.
+An unresolved Future acts as a clean "sleep forever while serving" hold so _main() doesn't immediately exit and close the server.
+Marks the thread as a daemon thread so when you press q and exit week1.py, Python doesn't hang waiting on the server thread to shut down.
+Launches the WebSocket server before HandLandmarker and cv.VideoCapture(0) start running.
+Stores the last gesture actually broadcast ("pointing", "pinching", "closed fist", or "peace") so you only send a message when the gesture changes, rather than flooding the socket on every single webcam frame.
+
+
+#PROBLEMS 
+errors in connecting and system ahving blocked mediapipeline
