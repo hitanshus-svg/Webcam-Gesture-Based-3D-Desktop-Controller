@@ -1,0 +1,5 @@
+opencv-python
+mediapipe
+huggingface_hub
+websockets
+numpy
