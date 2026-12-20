@@ -10,8 +10,7 @@ from gestures import classify_gesture
 CSV_FILE = "poses_raw.csv"
 WIDTH, HEIGHT = 640, 480
 
-# What each recorded pose SHOULD be recognised as. A pinch with curled
-# fingers is not a supported gesture, so it is expected to read as a fist.
+# What each recorded pose SHOULD be recognised as.
 # other_random has no right answer, so it is only listed, not scored.
 EXPECTED = {
     "open_palm": "open_palm",
@@ -19,8 +18,9 @@ EXPECTED = {
     "thumbs_up": "fist",
     "pointing": "pointing",
     "peace": "peace",
+    "three": "three",
     "pinch_others_straight": "pinch",
-    "pinch_others_curled": "fist",
+    "pinch_others_curled": "pinch",
 }
 
 

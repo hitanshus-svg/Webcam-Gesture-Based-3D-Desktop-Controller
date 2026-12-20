@@ -32,7 +32,12 @@ EXTENDED_RATIO = 1.1
 
 # Thumb tip and index tip count as "pinching" when closer than this fraction
 # of the hand size (measured in the camera image).
-PINCH_RATIO = 0.27
+PINCH_RATIO = 0.33
+
+# A pinch made with the other fingers curled is only accepted if the index
+# finger is still partly extended (a fist has the index clearly curled, at
+# most about 0.81, while a real pinch measured about 1.06 on average).
+INDEX_PINCH_MIN = 0.88
 
 
 def distance(a, b):

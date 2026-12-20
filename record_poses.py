@@ -1,7 +1,7 @@
 """Pose recorder: tap a number key to save all 21 landmarks for a pose.
 
 Used to collect real data so the gesture rules can be tested, not guessed.
-Keys: 1-8 save a pose, h switches right/left hand label, q quits.
+Keys: 1-9 save a pose, h switches right/left hand label, q quits.
 """
 import csv
 import os
@@ -16,7 +16,8 @@ POSES = {
     "5": "pinch_others_straight",   # thumb+index tips touch, other 3 fingers straight
     "6": "pinch_others_curled",     # thumb+index tips touch, other 3 fingers curled
     "7": "thumbs_up",
-    "8": "other_random",            # any relaxed or random hand shape
+    "8": "other_random",
+    "9": "three",                   # index + middle + ring up, pinky down            # any relaxed or random hand shape
 }
 CSV_FILE = "poses_raw.csv"
 

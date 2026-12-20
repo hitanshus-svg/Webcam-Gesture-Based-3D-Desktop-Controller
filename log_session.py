@@ -3,7 +3,7 @@
 Use it to find out WHY a gesture is slow or wrong.
   l       start / stop recording
   1-6     tell the logger what pose you are really showing (the "truth"):
-          1 open_palm  2 fist  3 pointing  4 peace  5 pinch  6 other
+          1 open_palm  2 fist  3 pointing  4 peace  5 pinch  6 other  7 three
   q       quit
 Writes session_log.csv in the same folder as this script and prints
 its full path when you start.
@@ -21,7 +21,7 @@ from smoother import GestureSmoother, NO_HAND
 LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                         "session_log.csv")
 TRUTH = {"1": "open_palm", "2": "fist", "3": "pointing",
-         "4": "peace", "5": "pinch", "6": "other"}
+         "4": "peace", "5": "pinch", "6": "other", "7": "three"}
 
 
 def main():
@@ -73,7 +73,7 @@ def main():
         cv2.putText(frame, "REC" if recording else "not recording (press l)",
                     (10, 110), cv2.FONT_HERSHEY_SIMPLEX, 0.7,
                     (0, 0, 255) if recording else (200, 200, 200), 2)
-        cv2.putText(frame, "1 open 2 fist 3 point 4 peace 5 pinch 6 other",
+        cv2.putText(frame, "1 open 2 fist 3 point 4 peace 5 pinch 6 other 7 three",
                     (10, 465), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (200, 200, 200), 1)
 
         cv2.imshow("Session logger", frame)
