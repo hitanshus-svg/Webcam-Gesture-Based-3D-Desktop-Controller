@@ -1,0 +1,211 @@
+"""Tests for actions.py using a fake mouse. Run:  python test_actions.py"""
+from actions import DesktopController, POINTER_BOX, map_to_screen
+
+
+class FakeBackend:
+    def __init__(self):
+        self.calls = []
+
+    def screen_size(self):
+        return (1920, 1080)
+
+    def move(self, x, y):
+        self.calls.append(("move", round(x), round(y)))
+
+    def mouse_down(self):
+        self.calls.append(("down",))
+
+    def mouse_up(self):
+        self.calls.append(("up",))
+
+    def press(self, key):
+        self.calls.append(("press", key))
+
+
+def fresh():
+    backend = FakeBackend()
+    controller = DesktopController(backend)
+    controller.set_armed(True)
+    return backend, controller
+
+
+def landmarks(x, y, tip=None):
+    """21 landmarks. The index knuckle (5) is at (x, y); `tip` optionally
+    moves the index fingertip (8) somewhere else."""
+    pts = [(0.5, 0.5, 0.0)] * 21
+    pts[5] = (x, y, 0.0)
+    pts[8] = (tip if tip else (x, y)) + (0.0,)
+    return pts
+
+
+def test_nothing_happens_when_not_armed():
+    backend = FakeBackend()
+    controller = DesktopController(backend)
+    controller.update("pinch", landmarks(0.5, 0.5), 0.0)
+    controller.update("peace", landmarks(0.5, 0.5), 1.0)
+    assert backend.calls == []
+
+
+def test_pointer_maps_the_box_to_the_whole_screen():
+    left, right, top, bottom = POINTER_BOX
+    # the middle of the box is the middle of the screen
+    cx, cy = map_to_screen((left + right) / 2, (top + bottom) / 2, 1920, 1080)
+    assert round(cx) == 960 and round(cy) == 540
+    # the box corners reach the screen corners, and beyond the box is clamped
+    assert map_to_screen(left, top, 1920, 1080) == (2, 2)
+    assert map_to_screen(right, bottom, 1920, 1080) == (2 + 1915, 2 + 1075)
+    assert map_to_screen(0.0, 0.0, 1920, 1080) == (2, 2)
+    assert map_to_screen(1.0, 1.0, 1920, 1080) == (2 + 1915, 2 + 1075)
+
+
+def test_pointing_moves_the_cursor_and_catches_up_fast():
+    backend, c = fresh()
+    c.update("pointing", landmarks(0.5, 0.5), 0.0)
+    c.update("pointing", landmarks(0.88, 0.5), 0.1)       # big move to the right
+    first, second = backend.calls
+    assert second[1] > first[1] + 800                     # far target: most of the way in one frame
+    assert second[1] <= 1917
+
+
+def test_small_jitter_is_filtered_out():
+    backend, c = fresh()
+    c.update("pointing", landmarks(0.5, 0.5), 0.0)
+    c.update("pointing", landmarks(0.505, 0.5), 0.1)      # tiny shake of the hand
+    first, second = backend.calls
+    assert abs(second[1] - first[1]) <= 3                 # barely moves
+
+
+def test_closing_the_fingers_does_not_move_the_cursor():
+    """Aim with the knuckle, then bring the fingertip to the thumb: the
+    cursor must stay where it was aimed."""
+    backend, c = fresh()
+    c.update("pointing", landmarks(0.5, 0.5), 0.0)
+    c.update("pointing", landmarks(0.5, 0.5, tip=(0.4, 0.3)), 0.1)
+    c.update("pinch", landmarks(0.5, 0.5, tip=(0.45, 0.55)), 0.2)
+    moves = [call for call in backend.calls if call[0] == "move"]
+    assert len(set(moves)) == 1                           # always the same spot
+
+
+def test_pinch_holds_and_releases_the_mouse_button():
+    backend, c = fresh()
+    c.update("pinch", landmarks(0.5, 0.5), 0.0)
+    c.update("pinch", landmarks(0.5, 0.5), 0.1)
+    c.update("fist", landmarks(0.5, 0.5), 0.2)
+    kinds = [call[0] for call in backend.calls]
+    assert kinds.count("down") == 1 and kinds.count("up") == 1
+    assert kinds.index("down") < kinds.index("up")
+
+
+def test_peace_presses_next_slide_once_with_cooldown():
+    backend, c = fresh()
+    for t in (0.0, 0.2, 0.4, 0.6):        # held: fires once after 0.3 s, no repeat
+        c.update("peace", None, t)
+    c.update("fist", None, 0.7)
+    for t in (0.8, 1.0, 1.2):             # held again but inside the 1 s cooldown
+        c.update("peace", None, t)
+    c.update("fist", None, 1.3)
+    for t in (1.5, 1.7, 1.9):             # cooldown over
+        c.update("peace", None, t)
+    assert backend.calls.count(("press", "right")) == 2
+
+
+def test_three_fingers_press_previous_slide():
+    backend, c = fresh()
+    for t in (0.0, 0.2, 0.4, 0.6):
+        c.update("three", None, t)
+    assert backend.calls == [("press", "left")]
+
+
+def test_passing_through_peace_does_not_flip_a_slide():
+    backend, c = fresh()
+    c.update("fist", None, 0.0)
+    c.update("peace", None, 0.1)          # only 0.1 s on the way to three fingers
+    c.update("three", None, 0.2)
+    c.update("three", None, 0.3)
+    c.update("three", None, 0.6)
+    assert backend.calls == [("press", "left")]
+
+
+def test_open_palm_plays_or_pauses_only_after_a_hold_and_only_once():
+    backend, c = fresh()
+    c.update("open_palm", None, 5.0)
+    c.update("open_palm", None, 5.8)
+    assert ("press", "playpause") not in backend.calls      # not held long enough
+    c.update("open_palm", None, 6.6)
+    c.update("open_palm", None, 8.0)
+    assert backend.calls.count(("press", "playpause")) == 1  # fired once only
+    c.update("fist", None, 8.1)
+    c.update("open_palm", None, 8.2)
+    c.update("open_palm", None, 9.8)
+    assert backend.calls.count(("press", "playpause")) == 2  # a new hold fires again
+
+
+def test_no_play_pause_while_switching_from_pointing_to_a_pinch():
+    """The reported bug: the hand passes through an open shape between
+    pointing and pinching, and play/pause fired in another window."""
+    backend, c = fresh()
+    c.update("pointing", landmarks(0.5, 0.5), 0.0)
+    for i in range(1, 12):                       # 1.1 s of open palm right after pointing
+        c.update("open_palm", landmarks(0.5, 0.5), i * 0.1)
+    assert ("press", "playpause") not in backend.calls
+    c.update("open_palm", landmarks(0.5, 0.5), 2.0)
+    c.update("open_palm", landmarks(0.5, 0.5), 3.6)  # a long deliberate open palm still works
+    assert ("press", "playpause") in backend.calls
+
+
+def test_cursor_freezes_when_pointing_stops():
+    backend, c = fresh()
+    c.update("pointing", landmarks(0.5, 0.5), 0.0)
+    spot = [call for call in backend.calls if call[0] == "move"][-1]
+    c.update("open_palm", landmarks(0.8, 0.6), 0.1)     # hand moves while changing shape
+    c.update("unknown", landmarks(0.9, 0.2), 0.2)
+    moves = [call for call in backend.calls if call[0] == "move"]
+    assert moves[-1] == spot and len(moves) == 1
+
+
+def test_quick_pinch_clicks_where_you_were_pointing():
+    backend, c = fresh()
+    c.update("pointing", landmarks(0.5, 0.5), 0.0)
+    c.update("pinch", landmarks(0.7, 0.3), 0.1)          # the hand shifts while pinching
+    c.update("pinch", landmarks(0.7, 0.3), 0.2)
+    c.update("fist", landmarks(0.7, 0.3), 0.3)           # released after 0.2 s
+    kinds = [call[0] for call in backend.calls]
+    assert kinds == ["move", "down", "up"]               # one move (aim), then click
+
+
+def test_holding_a_pinch_drags():
+    backend, c = fresh()
+    c.update("pointing", landmarks(0.5, 0.5), 0.0)
+    c.update("pinch", landmarks(0.5, 0.5), 0.1)
+    c.update("pinch", landmarks(0.8, 0.5), 0.3)          # before drag_delay: no move
+    assert [call[0] for call in backend.calls] == ["move", "down"]
+    c.update("pinch", landmarks(0.8, 0.5), 0.6)          # held 0.5 s: dragging
+    assert backend.calls[-1][0] == "move"
+    c.update("fist", landmarks(0.8, 0.5), 0.7)
+    assert backend.calls[-1] == ("up",)
+
+
+def test_losing_the_hand_or_disarming_lets_go_of_the_mouse():
+    backend, c = fresh()
+    c.update("pinch", landmarks(0.5, 0.5), 0.0)
+    c.update("no hand", None, 0.1)
+    assert backend.calls[-1] == ("up",)
+    backend.calls.clear()
+    c.update("pinch", landmarks(0.5, 0.5), 0.2)
+    c.set_armed(False)
+    assert backend.calls[-1] == ("up",)
+
+
+def test_fist_does_nothing():
+    backend, c = fresh()
+    c.update("fist", landmarks(0.5, 0.5), 0.0)
+    c.update("fist", landmarks(0.5, 0.5), 5.0)
+    assert backend.calls == []
+
+
+if __name__ == "__main__":
+    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
+    for t in tests:
+        t()
+        print("ok  ", t.__name__)
+    print(f"\nAll {len(tests)} tests passed.")
