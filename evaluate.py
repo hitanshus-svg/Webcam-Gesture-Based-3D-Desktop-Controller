@@ -4,10 +4,12 @@ Run:  python evaluate.py
 Prints how often classify_gesture() agrees with the pose you recorded.
 """
 import csv
+import sys
 from collections import Counter, defaultdict
 from gestures import classify_gesture
 
-CSV_FILE = "poses_raw.csv"
+# Optional file name on the command line, e.g.  python evaluate.py poses_test.csv
+CSV_FILE = sys.argv[1] if len(sys.argv) > 1 else "poses_raw.csv"
 WIDTH, HEIGHT = 640, 480
 
 # What each recorded pose SHOULD be recognised as.

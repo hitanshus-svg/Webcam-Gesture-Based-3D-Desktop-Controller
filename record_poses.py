@@ -4,6 +4,7 @@ Used to collect real data so the gesture rules can be tested, not guessed.
 Keys: 1-9 save a pose, h switches right/left hand label, q quits.
 """
 import csv
+import sys
 import os
 import cv2
 from hand_tracker import HandTracker
@@ -19,7 +20,8 @@ POSES = {
     "8": "other_random",
     "9": "three",                   # index + middle + ring up, pinky down            # any relaxed or random hand shape
 }
-CSV_FILE = "poses_raw.csv"
+# Optional file name on the command line, e.g.  python record_poses.py poses_test.csv
+CSV_FILE = sys.argv[1] if len(sys.argv) > 1 else "poses_raw.csv"
 
 
 def save_reading(label, hand, lm_world, lm_norm):
