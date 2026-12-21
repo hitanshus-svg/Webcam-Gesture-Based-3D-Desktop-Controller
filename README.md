@@ -98,6 +98,7 @@ Good, even lighting and the whole hand in view give the best results.
 The thresholds were chosen from recorded data, not guessed, and tested on a different hand from the one they were fitted on.
 
 - **Recorded poses** (`python evaluate.py`): the rules match the labelled pose in **333 of 347** frames (96.0%) before smoothing, across both hands. Per pose: open palm 30/30, fist 32/32, peace 36/36, pointing 95/96, three fingers 38/45 (84%), pinch with other fingers straight 36/37, pinch with other fingers curled 29/34 (85%). The finger threshold was fitted on the right hand and scored about 96% on the left hand. The pinch limits were chosen later using all the recorded data, so the overall figure is not a held-out one.
+- **Held-out test for three fingers** (`python evaluate.py poses_test.csv`): after the rule was fixed, I recorded a new set of 180 three-finger frames (both hands, varied distance and angle) and scored it without changing anything: **143 of 180 (79.4%)** before smoothing. The 37 misses were 18 read as peace and 19 as open palm, which happens when the ring finger droops or the pinky lifts close to the extension threshold. This is lower than the 84% on the tuning data, as expected. Only three-finger frames were recorded in this set, so it measures recall, not false positives.
 - **Live session** (85 seconds, 2,341 frames, logged with `log_session.py`, measured with the first version of the rules before the pinch rule was widened):
   - **100%** of frames correct once a pose was settled (1,094 of 1,094, skipping the first 0.7 s and last 1.5 s of each pose, when the hand is moving or the next key is being pressed).
   - **92.7%** correct when everything is counted, including pose changes.
@@ -105,7 +106,7 @@ The thresholds were chosen from recorded data, not guessed, and tested on a diff
 
 Limitations:
 - The data comes from one person in one lighting setup. Other people or very different lighting may need small threshold changes.
-- Three fingers is the weakest gesture (about 84% of recorded frames); the misses read as unknown, peace or open palm, and the 0.3 s hold keeps them from flipping a slide.
+- Three fingers is the weakest gesture (about 84% of the tuning data, 79.4% on a held-out set); the misses mostly read as peace or open palm. The 3-of-5 vote and the 0.3 s hold keep stray frames from flipping a slide.
 - A pinch made with the other fingers curled is recognised about 85% of the time (29 of 34 recorded frames), the rest read as a fist.
 - The cursor trails the hand by up to about 15 pixels while moving, so very small buttons are hard to hit.
 - Only one hand is tracked at a time.
