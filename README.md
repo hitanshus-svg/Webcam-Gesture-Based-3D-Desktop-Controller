@@ -1,4 +1,4 @@
-# Webcam-Gesture-Based-3D/Desktop-Controller
+# Webcam-Gesture-Based-3D-Desktop-Controller
 
 A real-time Computer Vision project that turns an ordinary laptop webcam into a futuristic gesture-based controller. Using natural hand movements, users can interact with their computer or virtual 3D environments without requiring a mouse, keyboard, or additional hardware.
 
@@ -53,3 +53,48 @@ Powered by **Python, OpenCV, and Google MediaPipe**, the system tracks 21 hand l
 - Working webcam-based gesture controller with 3–4 stable gestures using Python, OpenCV, and MediaPipe.
 - Interactive 3D scene (Three.js/Unity) or desktop controller supporting gesture-based interaction.
 - Clean GitHub repository with `README.md`, short project notes (tools used, challenges faced, and what you learned), and a 2-minute demo video showing the hand movements and corresponding screen interactions.
+
+## Proposed Implementation Plan
+
+### 1. Project Approach
+
+I plan to develop a real-time gesture recognition system using a laptop webcam. The system will detect hand landmarks, classify predefined gestures using geometric calculations, and translate them into corresponding desktop interactions.
+
+The primary focus will be on building a reliable gesture recognition pipeline before integrating desktop controls.
+
+### 2. Proposed Tech Stack
+
+- **Python:** Core programming language.
+- **OpenCV:** Webcam access, image processing and visual feedback.
+- **MediaPipe:** Real-time hand tracking and 21-landmark detection.
+- **NumPy:** Distance and coordinate calculations.
+- **PyAutoGUI:** Translating recognised gestures into desktop actions.
+
+### 3. Planned Implementation
+
+**Phase 1 — Webcam and Hand Tracking**
+- Set up the Python environment and required libraries.
+- Capture live webcam frames using OpenCV.
+- Detect and track hand landmarks using MediaPipe.
+- Display hand landmarks and connections on the webcam feed.
+
+**Phase 2 — Gesture Recognition**
+- Implement geometric rules using landmark positions, distances and angles.
+- Recognise Pinch, Open Palm, Peace Sign and Pointing gestures.
+- Add smoothing and debouncing for stable gesture detection.
+
+**Phase 3 — Gesture-Based Interaction**
+- Map recognised gestures to desktop actions.
+- Implement cursor movement, clicking, scrolling and dragging.
+- Add visual feedback to indicate the currently detected gesture.
+
+**Phase 4 — Testing and Improvements**
+- Test gesture recognition under different lighting conditions.
+- Improve detection accuracy and responsiveness.
+- Refine the interface and prepare a demonstration.
+
+### 4. Expected Outcome
+
+A working webcam-based gesture controller capable of recognising at least four hand gestures and translating them into real-time desktop interactions without requiring additional hardware.
+
+The implementation will prioritise modular code, reliable gesture detection and a user-friendly interface.
