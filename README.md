@@ -14,6 +14,7 @@
 - [x] Desktop control with PyAutoGUI: cursor, click and drag, next and previous slide, play/pause
 - [x] 3D scene control with Three.js and WebSockets: grab, move, rotate, scale, reset
 - [x] On-screen HUD with tracking status (in the browser scene)
+- [x] Combined demo: one program with a key to switch between desktop control and the 3D scene
 - [ ] 2-minute demo video
 
 ## How it works
@@ -68,6 +69,8 @@ webcam frame -> MediaPipe Hands -> measurements -> gesture rules -> smoother -> 
 
    The page also shows a HUD: connection status, whether a hand is detected, the current gesture and action, and a legend whose active row lights up.
 
+7. **Combined demo** (`demo.py`): one camera window with a mode key. In Desktop mode the gestures control the mouse and keyboard (step 5); in scene mode they control the cube (step 6). Each mode keeps its own tracker settings (the defaults for the desktop, looser limits for the scene), and only the scene uses the held-pinch rule, so the desktop behaves exactly as when it was tested on its own. The web page is told which mode is active and shows "Desktop mode" while the cube is not being controlled.
+
 ## Setup (Windows)
 
 1. Install **Python 3.11** (newer versions are not supported by MediaPipe yet).
@@ -88,11 +91,17 @@ webcam frame -> MediaPipe Hands -> measurements -> gesture rules -> smoother -> 
    python scene_demo.py
    ```
    Optional switches go after the command, for example `python scene_demo.py stats lite`: `stats` prints where the time goes every 3 seconds, `strict` goes back to MediaPipe's default confidence limits (the scene uses looser limits by default, so it keeps tracking the hand through fast motion), `lite` uses MediaPipe's lighter hand model, and `dshow` opens the camera with the DirectShow driver. Press `q` in the camera window to quit. Close the other demo first, because only one program can use the webcam.
-6. Run the tests (no camera, mouse or browser needed):
+6. Run the combined demo, which has both modes in one window:
+   ```
+   python demo.py
+   ```
+   It starts in Desktop mode. Click the camera window, then press `m` to switch to the 3D scene (the browser page opens the first time), `a` to arm desktop control (Desktop mode only, it always starts off) and `q` to quit. Use `python demo.py scene` to start in scene mode. The mode is shown in a banner on the camera window and on the web page. Switching modes always lets go of the mouse first, so the cube and the mouse can never be controlled at the same time.
+7. Run the tests (no camera, mouse or browser needed):
    ```
    python test_actions.py
    python test_scene_server.py
    python test_gestures.py
+   python test_demo.py
    ```
 
 Good, even lighting and the whole hand in view give the best results.
@@ -108,6 +117,8 @@ Good, even lighting and the whole hand in view give the best results.
 | `smoother.py` | Majority-vote smoothing |
 | `actions.py` | Turns gestures into mouse and key actions (PyAutoGUI) |
 | `test_actions.py` | Tests for the desktop controller, using a fake mouse |
+| `demo.py` | The combined demo: Desktop mode and 3D scene mode in one program, switched with `m` |
+| `test_demo.py` | Tests for the combined demo, using fake trackers, a fake mouse and a fake server |
 | `scene_demo.py` | Live demo for the 3D scene: camera, gestures, messages to the browser |
 | `scene_server.py` | Builds the per-frame message and runs the WebSocket and web servers |
 | `test_gestures.py` | Tests for the held-pinch rule |
