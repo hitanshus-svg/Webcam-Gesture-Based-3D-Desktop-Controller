@@ -231,7 +231,20 @@ function placeCursorOnCube() {
   placeCursor(cubeOnScreen);
 }
 
+const HINT_WAITING = el.hint.innerHTML;
+const HINT_DESKTOP = "Desktop mode: press <b>M</b> in the camera window to control the cube";
+
 function handleMessage(msg) {
+  // demo.py tells the page when it is in Desktop mode: the cube is not controlled then.
+  if (msg.mode === "desktop") {
+    grab = null;
+    previous = null;
+    threeCount = 0;
+    el.hint.innerHTML = HINT_DESKTOP;
+    el.hint.classList.remove("hidden");
+    showStatus({ hand: false, gesture: "no hand", action: "desktop mode" });
+    return;
+  }
   el.hint.classList.add("hidden");
 
   // No hand. If the cube is held, tracking may have dropped out for a moment
@@ -361,6 +374,7 @@ function connect() {
   socket.onclose = () => {
     el.dot.classList.remove("on");
     el.link.textContent = "Waiting for Python...";
+    el.hint.innerHTML = HINT_WAITING;
     el.hint.classList.remove("hidden");
     grab = null;
     setTimeout(connect, 1000);          // keep trying until Python is running

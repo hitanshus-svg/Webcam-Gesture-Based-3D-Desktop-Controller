@@ -30,6 +30,12 @@ def test_message_for_no_hand():
     assert make_message(None, landmarks()) == {"hand": False, "gesture": "no hand"}
 
 
+def test_message_can_carry_the_mode():
+    assert make_message(None, None, mode="desktop") == {"hand": False, "gesture": "no hand", "mode": "desktop"}
+    assert make_message("peace", landmarks(), mode="scene")["mode"] == "scene"
+    assert "mode" not in make_message("peace", landmarks())
+
+
 def test_hand_size_grows_when_the_hand_comes_closer():
     near = landmarks()
     near[0], near[9] = (0.5, 0.95, 0.0), (0.5, 0.35, 0.0)

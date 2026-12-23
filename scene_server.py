@@ -26,28 +26,35 @@ WS_PORT = 8765
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scene")
 
 
-def make_message(gesture, norm, aspect=4 / 3):
+def make_message(gesture, norm, aspect=4 / 3, mode=None):
     """Build the small dictionary that is sent to the browser for one frame.
 
     gesture : stable gesture name, or None / "no hand"
     norm    : 21 landmarks as 0-1 fractions of the (mirrored) image, or None
     aspect  : image width / height, so 'size' is measured in equal units
+    mode    : optional. "desktop" tells the page the cube is not being controlled
 
     x, y  : where the index knuckle is in the image (0-1, mirrored)
     size  : hand size (wrist to middle knuckle). It grows when the hand moves
             closer to the camera, which the scene uses as depth.
     """
     if norm is None or gesture in (None, "no hand"):
-        return {"hand": False, "gesture": "no hand"}
+        message = {"hand": False, "gesture": "no hand"}
+        if mode:
+            message["mode"] = mode
+        return message
     dx = (norm[MIDDLE_MCP][0] - norm[WRIST][0]) * aspect
     dy = norm[MIDDLE_MCP][1] - norm[WRIST][1]
-    return {
+    message = {
         "hand": True,
         "gesture": gesture,
         "x": round(norm[INDEX_MCP][0], 4),
         "y": round(norm[INDEX_MCP][1], 4),
         "size": round(math.hypot(dx, dy), 4),
     }
+    if mode:
+        message["mode"] = mode
+    return message
 
 
 class _QuietHandler(http.server.SimpleHTTPRequestHandler):
