@@ -3,8 +3,8 @@
 Gestures use the four fingers only (the thumb is too noisy), except Pinch,
 which uses the thumb-to-index distance.
 """
-from hand_features import (INDEX_PINCH_MIN, PINCH_RATIO, extension_ratio,
-                           fingers_extended, pinch_ratio)
+from hand_features import (HOLD_PINCH_RATIO, INDEX_PINCH_MIN, PINCH_RATIO,
+                           extension_ratio, fingers_extended, pinch_ratio)
 
 OPEN_PALM = "open_palm"
 POINTING = "pointing"
@@ -45,3 +45,18 @@ def classify_gesture(world, norm, width, height):
     if not any(pattern):
         return FIST
     return UNKNOWN
+
+
+def keep_pinch(gesture, was_pinch, norm, width, height):
+    """Hysteresis for a held pinch.
+
+    Starting a pinch needs the strict rule in classify_gesture. Once a pinch is
+    being held, a fast-moving hand is sometimes read as a fist or unknown for a
+    few frames. If the thumb and index tips are still touching, it is still a
+    pinch. Only fist/unknown are changed; a real let-go (open hand, pointing,
+    ...) is never overridden.
+    """
+    if (was_pinch and gesture in (FIST, UNKNOWN) and norm is not None
+            and pinch_ratio(norm, width, height) < HOLD_PINCH_RATIO):
+        return PINCH
+    return gesture

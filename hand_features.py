@@ -33,6 +33,10 @@ EXTENDED_RATIO = 1.1
 # Thumb tip and index tip count as "pinching" when closer than this fraction
 # of the hand size (measured in the camera image).
 PINCH_RATIO = 0.33
+# While a pinch is already held, tips this close together keep it a pinch even if
+# the finger shape looks like a fist. Chosen from the recordings: 3 of 6 misread
+# pinches are rescued, 1 of 32 real fists is wrongly kept, nothing else.
+HOLD_PINCH_RATIO = 0.20
 
 # A pinch made with the other fingers curled is only accepted if the index
 # finger is still partly extended (a fist has the index clearly curled, at

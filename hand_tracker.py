@@ -9,12 +9,14 @@ import mediapipe as mp
 
 
 class HandTracker:
-    def __init__(self, max_hands=1, detection_conf=0.7, tracking_conf=0.6):
+    def __init__(self, max_hands=1, detection_conf=0.7, tracking_conf=0.6,
+                 model_complexity=1):
         self._mp_hands = mp.solutions.hands
         self._drawer = mp.solutions.drawing_utils
         self._hands = self._mp_hands.Hands(
             static_image_mode=False,       # video mode: track between frames
             max_num_hands=max_hands,
+            model_complexity=model_complexity,   # 0 = faster, 1 = more accurate
             min_detection_confidence=detection_conf,
             min_tracking_confidence=tracking_conf,
         )

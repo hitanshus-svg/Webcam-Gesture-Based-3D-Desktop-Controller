@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gesture 3D scene</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- "three" is the local copy in vendor/, so the demo works without internet -->
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="cursor"></div>
+
+  <!-- HUD: tracking status -->
+  <section id="status" class="panel">
+    <div><span id="link-dot" class="dot"></span><span id="link-text">Waiting for Python...</span></div>
+    <div>Hand: <b id="hand-text">not detected</b></div>
+    <div>Gesture: <b id="gesture-text">-</b></div>
+    <div>Action: <b id="action-text">idle</b></div>
+  </section>
+
+  <!-- HUD: what each gesture does; the active one lights up -->
+  <section id="legend" class="panel">
+    <div data-gesture="pointing"><b>Pointing</b> aim the cursor</div>
+    <div data-gesture="pinch"><b>Pinch</b> grab and move (point at the cube first)</div>
+    <div data-gesture="open_palm"><b>Open palm</b> rotate</div>
+    <div data-gesture="peace"><b>Peace</b> scale: hand up = bigger, down = smaller</div>
+    <div data-gesture="three"><b>Three fingers</b> reset the cube (or press R)</div>
+    <div data-gesture="fist"><b>Fist</b> let go</div>
+  </section>
+
+  <div id="hint">Run <code>python scene_demo.py</code> and show your hand to the camera</div>
+
+  <script type="module" src="scene.js"></script>
+</body>
+</html>
