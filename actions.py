@@ -3,7 +3,8 @@
 Mapping (only active when armed, press 'a' in the demo window):
     pointing   -> the cursor follows your index KNUCKLE
     pinch      -> left mouse button: a quick pinch is a click at the spot you
-                  were pointing at, holding the pinch for 0.4 s starts a drag
+                  were pointing at, two quick pinches in a row are a double-click,
+                  holding the pinch and then moving the hand starts a drag (a pinch held still stays a click)
     peace      -> next slide (Right arrow key), once per gesture
     three      -> previous slide (Left arrow key), once per gesture
                   (index + middle + ring up, pinky down)
@@ -28,7 +29,7 @@ INDEX_MCP = 5   # index knuckle: does not move when the fingers pinch
 # but you must reach farther; smaller box = easier to reach the edges but
 # twitchier. The bottom is high up because your hand needs room below the
 # knuckle to stay in view.
-POINTER_BOX = (0.12, 0.88, 0.15, 0.70)
+POINTER_BOX = (0.12, 0.88, 0.15, 0.78)
 
 
 class PyAutoGUIBackend:
@@ -52,6 +53,9 @@ class PyAutoGUIBackend:
     def mouse_up(self):
         self._pg.mouseUp()
 
+    def double_click(self):
+        self._pg.doubleClick()
+
     def press(self, key):
         self._pg.press(key)
 
@@ -70,12 +74,16 @@ def map_to_screen(x, y, screen_w, screen_h, box=POINTER_BOX):
 
 class DesktopController:
     def __init__(self, backend, slide_cooldown=1.0, palm_hold=1.5,
-                 drag_delay=0.4, palm_guard=1.2, slide_hold=0.3):
+                 drag_delay=0.4, palm_guard=1.2, slide_hold=0.3,
+                 double_window=1.0, double_distance=40, drag_slop=0.03):
         self.backend = backend
         self.slide_cooldown = slide_cooldown
         self.slide_hold = slide_hold        # slide gesture held this long before it counts
         self.palm_hold = palm_hold          # seconds of open palm before play/pause
-        self.drag_delay = drag_delay        # pinch held this long -> drag
+        self.drag_delay = drag_delay        # a drag can start only after the pinch was held this long ...
+        self.drag_slop = drag_slop          # ... AND the knuckle moved this far (fraction of the picture)
+        self.double_window = double_window  # 2nd quick pinch within this many seconds = double-click
+        self.double_distance = double_distance   # ... and within this many pixels of the 1st click
         self.palm_guard = palm_guard        # open palm ignored this long after pointing
         self.armed = False
         self.last_action = ""
@@ -89,6 +97,11 @@ class DesktopController:
         self._palm_start = None
         self._palm_fired = False
         self._pinch_start = None
+        self._last_click_time = -1e9
+        self._last_click_pos = None
+        self._dragging = False
+        self._pinch_origin = None           # where the knuckle was when the pinch began
+        self._swallow_pinch = False         # this pinch already did its job (a double-click)
         self._last_pointer_time = -1e9
 
     def set_armed(self, on):
@@ -115,19 +128,38 @@ class DesktopController:
         #    If the pinch is held for drag_delay, the cursor follows the hand
         #    (a drag); a quick pinch-and-release is a plain click.
         if gesture == PINCH:
-            if not self._mouse_is_down:
+            if self._swallow_pinch:
+                pass                                         # already double-clicked: wait for the let-go
+            elif not self._mouse_is_down:
                 if self._pos is None and norm is not None:   # pinched before ever pointing
                     self._move_pointer(norm[INDEX_MCP][0], norm[INDEX_MCP][1])
-                self.backend.mouse_down()
-                self._mouse_is_down = True
-                self._pinch_start = now
-                self.last_action = "mouse down"
-            elif now - self._pinch_start >= self.drag_delay and norm is not None:
-                self._move_pointer(norm[INDEX_MCP][0], norm[INDEX_MCP][1])
-                self.last_action = "dragging"
+                if self._is_second_click(now):
+                    # Two quick pinches take longer than Windows allows for a double-click
+                    # (about half a second), so send a real double-click ourselves.
+                    self.backend.move(self._pos[0], self._pos[1])
+                    self.backend.double_click()
+                    self._swallow_pinch = True
+                    self._last_click_time = -1e9             # a third pinch starts fresh
+                    self.last_action = "double click"
+                else:
+                    self.backend.mouse_down()
+                    self._mouse_is_down = True
+                    self._pinch_start = now
+                    self._dragging = False
+                    self._pinch_origin = (norm[INDEX_MCP][0], norm[INDEX_MCP][1]) if norm is not None else None
+                    self.last_action = "mouse down"
+            elif norm is not None:
+                x, y = norm[INDEX_MCP][0], norm[INDEX_MCP][1]
+                if not self._dragging and self._pinch_origin is not None and now - self._pinch_start >= self.drag_delay:
+                    moved = max(abs(x - self._pinch_origin[0]), abs(y - self._pinch_origin[1]))
+                    self._dragging = moved > self.drag_slop      # held AND really moved: a drag
+                if self._dragging:
+                    self._move_pointer(x, y)
+                    self.last_action = "dragging"
             self._last_pointer_time = now
         else:
-            self._release_mouse()
+            self._swallow_pinch = False
+            self._release_mouse(now)
 
         # 3. Peace sign = next slide, three fingers = previous slide.
         #    The gesture must be held for slide_hold seconds, so a hand that
@@ -179,9 +211,20 @@ class DesktopController:
                          self._pos[1] + a * (ty - self._pos[1]))
         self.backend.move(self._pos[0], self._pos[1])
 
-    def _release_mouse(self):
+    def _is_second_click(self, now):
+        if self._last_click_pos is None or self._pos is None:
+            return False
+        near = (abs(self._pos[0] - self._last_click_pos[0]) <= self.double_distance
+                and abs(self._pos[1] - self._last_click_pos[1]) <= self.double_distance)
+        return near and now - self._last_click_time <= self.double_window
+
+    def _release_mouse(self, now=None):
         if self._mouse_is_down:
+            if now is not None and not self._dragging:
+                self._last_click_time = now                  # a pinch without a drag = a click: remember it
+                self._last_click_pos = self._pos
             self.backend.mouse_up()
+            self._dragging = False
             self._mouse_is_down = False
             self._pinch_start = None
             self.last_action = "mouse up"
