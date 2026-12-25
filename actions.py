@@ -20,6 +20,8 @@ switch gestures can never trigger play/pause.
 The controller never imports PyAutoGUI itself. It talks to a "backend", so
 the logic can be tested without moving a real mouse.
 """
+import collections
+
 from gestures import OPEN_PALM, PEACE, PINCH, POINTING, THREE
 
 INDEX_MCP = 5   # index knuckle: does not move when the fingers pinch
@@ -75,7 +77,8 @@ def map_to_screen(x, y, screen_w, screen_h, box=POINTER_BOX):
 class DesktopController:
     def __init__(self, backend, slide_cooldown=1.0, palm_hold=1.5,
                  drag_delay=0.4, palm_guard=1.2, slide_hold=0.3,
-                 double_window=1.0, double_distance=40, drag_slop=0.03):
+                 double_window=1.0, double_distance=40, drag_slop=0.03,
+                 aim_back=(0.15, 0.35), aim_max_jump=120):
         self.backend = backend
         self.slide_cooldown = slide_cooldown
         self.slide_hold = slide_hold        # slide gesture held this long before it counts
@@ -99,6 +102,10 @@ class DesktopController:
         self._pinch_start = None
         self._last_click_time = -1e9
         self._last_click_pos = None
+        self.aim_back = aim_back            # a click lands where you aimed this many seconds ago (from, to) ...
+        self.aim_max_jump = aim_max_jump    # ... unless that is further than this many pixels away
+        self._aim_history = collections.deque()   # (time, target x, target y) while pointing
+        self._now = 0.0
         self._dragging = False
         self._pinch_origin = None           # where the knuckle was when the pinch began
         self._swallow_pinch = False         # this pinch already did its job (a double-click)
@@ -109,6 +116,7 @@ class DesktopController:
         if not on:
             self._release_mouse()
         self.armed = on
+        self._aim_history.clear()
         self._prev_gesture = None
         self.last_action = "armed" if on else "disarmed"
 
@@ -117,6 +125,7 @@ class DesktopController:
         landmarks (or None) and the current time in seconds."""
         if not self.armed:
             return
+        self._now = now
 
         # 1. The pointer follows the index knuckle ONLY while pointing.
         #    Any other gesture leaves the cursor exactly where it was.
@@ -133,6 +142,7 @@ class DesktopController:
             elif not self._mouse_is_down:
                 if self._pos is None and norm is not None:   # pinched before ever pointing
                     self._move_pointer(norm[INDEX_MCP][0], norm[INDEX_MCP][1])
+                aim_changed = self._return_to_aim(now)
                 if self._is_second_click(now):
                     # Two quick pinches take longer than Windows allows for a double-click
                     # (about half a second), so send a real double-click ourselves.
@@ -142,6 +152,8 @@ class DesktopController:
                     self._last_click_time = -1e9             # a third pinch starts fresh
                     self.last_action = "double click"
                 else:
+                    if aim_changed:
+                        self.backend.move(self._pos[0], self._pos[1])   # make sure the click lands on the aim
                     self.backend.mouse_down()
                     self._mouse_is_down = True
                     self._pinch_start = now
@@ -199,6 +211,9 @@ class DesktopController:
     def _move_pointer(self, x, y):
         w, h = self.backend.screen_size()
         tx, ty = map_to_screen(x, y, w, h)
+        self._aim_history.append((self._now, tx, ty))
+        while self._aim_history and self._now - self._aim_history[0][0] > 1.0:
+            self._aim_history.popleft()
         if self._pos is None:
             self._pos = (tx, ty)
         else:
@@ -210,6 +225,25 @@ class DesktopController:
             self._pos = (self._pos[0] + a * (tx - self._pos[0]),
                          self._pos[1] + a * (ty - self._pos[1]))
         self.backend.move(self._pos[0], self._pos[1])
+
+    def _return_to_aim(self, now):
+        """Closing the fingers to pinch moves the knuckle a little, and for a few
+        frames the gesture is still read as pointing, so the cursor drifts off
+        the target right before the click (small icons get missed). Put the
+        cursor back where it was while you were still aiming: the average
+        position from 0.15 to 0.35 s ago."""
+        if self._pos is None:
+            return False
+        newest, oldest = now - self.aim_back[0], now - self.aim_back[1]
+        window = [(x, y) for t, x, y in self._aim_history if oldest <= t <= newest]
+        if not window:
+            return False
+        ax = sum(x for x, _ in window) / len(window)
+        ay = sum(y for _, y in window) / len(window)
+        if ((ax - self._pos[0]) ** 2 + (ay - self._pos[1]) ** 2) ** 0.5 <= self.aim_max_jump:
+            self._pos = (ax, ay)
+            return True
+        return False
 
     def _is_second_click(self, now):
         if self._last_click_pos is None or self._pos is None:
