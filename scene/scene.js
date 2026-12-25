@@ -7,7 +7,7 @@ import * as THREE from "three";
 
 // ---------- settings you can tune ----------
 const WS_URL = "ws://127.0.0.1:8765";
-const POINTER_BOX = { left: 0.12, right: 0.88, top: 0.15, bottom: 0.70 }; // same box as the desktop controller
+const POINTER_BOX = { left: 0.12, right: 0.88, top: 0.15, bottom: 0.78 }; // same box as the desktop controller
 const ROTATE_GAIN = 3.0;    // radians turned per unit of hand movement (a full box width = 2 units)
 const SCALE_GAIN = 1.6;     // how fast peace-sign up/down changes the size
 const DEPTH_GAIN = 20;      // how much a change in hand size moves the cube towards the camera
@@ -232,10 +232,11 @@ function placeCursorOnCube() {
 }
 
 const HINT_WAITING = el.hint.innerHTML;
-const HINT_DESKTOP = "Desktop mode: press <b>M</b> in the camera window to control the cube";
+const HINT_DESKTOP = "Desktop mode: press <b>Ctrl+Alt+S</b> (or <b>M</b> in the camera window) to control the cube";
 
 function handleMessage(msg) {
   // demo.py tells the page when it is in Desktop mode: the cube is not controlled then.
+  desktopMode = msg.mode === "desktop";
   if (msg.mode === "desktop") {
     grab = null;
     previous = null;
@@ -376,6 +377,7 @@ function connect() {
     el.link.textContent = "Waiting for Python...";
     el.hint.innerHTML = HINT_WAITING;
     el.hint.classList.remove("hidden");
+    desktopMode = false;
     grab = null;
     setTimeout(connect, 1000);          // keep trying until Python is running
   };
@@ -393,8 +395,11 @@ resize();
 
 const stage = new THREE.Vector3();   // the point the cube follows (first smoothing stage)
 const clock = new THREE.Clock();
+let desktopMode = false;       // true while demo.py is in Desktop mode: stop drawing to save the CPU/GPU
+
 function animate() {
   requestAnimationFrame(animate);
+  if (desktopMode) { clock.getDelta(); return; }
   const dt = Math.min(clock.getDelta(), 0.1);
   const follow = 1 - Math.exp(-dt * (grab ? 18 : 12));        // 0-1: how far to move towards the target this frame
 
