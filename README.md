@@ -15,6 +15,7 @@
 - [x] 3D scene control with Three.js and WebSockets: grab, move, rotate, scale, reset
 - [x] On-screen HUD with tracking status (in the browser scene)
 - [x] Combined demo: one program with a key to switch between desktop control and the 3D scene
+- [x] Global hotkeys (Ctrl+Alt+A / S / Q) that work from any window, and double-click from two quick pinches
 - [ ] 2-minute demo video
 
 ## How it works
@@ -46,13 +47,13 @@ webcam frame -> MediaPipe Hands -> measurements -> gesture rules -> smoother -> 
    | Gesture | Action |
    |---|---|
    | Pointing | The cursor follows the index **knuckle** (it does not move when the fingers close, so clicks land where you aimed). The cursor only moves while pointing, and stays put the moment you change gesture. |
-   | Pinch | Left mouse button down. A quick pinch is a click at the spot you were pointing at. Holding the pinch for 0.4 s starts a drag. Letting go releases the button. |
+   | Pinch | Left mouse button down. A quick pinch is a click at the spot you were pointing at. **Two quick pinches in a row** (within 1 s, at the same spot) are a double-click, which the program sends itself because two pinches take longer than the half second Windows allows. The click lands where you were aiming, not where your hand drifted while you closed your fingers: the cursor goes back to the average aim point from 0.15 to 0.35 s earlier (unless you were moving the hand quickly on purpose). A drag starts only when you hold the pinch for 0.4 s **and** then really move your hand (more than about 3% of the picture), so a click that is a little slow never turns into a drag. Letting go releases the button. |
    | Peace | Next slide (Right arrow key). Must be held 0.3 s, fires once per gesture, 1 second cooldown |
    | Three fingers | Previous slide (Left arrow key), same rules as the peace sign |
    | Open palm, held 1.5 s | Play / pause media. Ignored for 1.2 s after pointing or pinching, because the hand passes through an open shape while switching gestures. |
    | Fist | Nothing (a safe resting pose) |
 
-   The cursor movement uses adaptive smoothing: it catches up quickly when your hand moves fast and filters out jitter when you hold still. A box drawn in the camera window shows the area your knuckle must stay inside to reach every edge and corner of the screen.
+   The cursor movement uses adaptive smoothing: it catches up quickly when your hand moves fast and filters out jitter when you hold still. A box drawn in the camera window shows the area your index knuckle (the dot) must stay inside to reach every edge and corner of the screen. The box does not decide whether pointing is recognised: if the dot leaves the box (it turns red), the cursor simply stays at the screen edge.
 
    Safety: control is off until armed, the mouse button is always released when you disarm, lose the hand or quit, and moving the mouse into a screen corner stops the program (PyAutoGUI fail-safe). The slide and play/pause keys go to whichever window is active.
 
@@ -61,7 +62,7 @@ webcam frame -> MediaPipe Hands -> measurements -> gesture rules -> smoother -> 
    | Gesture | What it does to the cube |
    |---|---|
    | Pointing | Aims the on-screen cursor (it only moves while you point, like the desktop controller). The cursor turns blue when it is on the cube |
-   | Pinch | Grabs the cube if the cursor was on it, then moves it with your hand. Moving the hand closer to or further from the camera moves the cube in depth. While the cube is held, the cursor ring is drawn on the cube itself. If the camera briefly loses the pinch (it happens when you move fast), the cube is kept and keeps following your hand, so circular motions stay smooth: for about 0.5 s if the camera reads a fist or unknown (most likely a misread pinch), about 0.15 s for a clear gesture such as an open palm (a real let-go), and about 0.45 s if the hand is not seen at all. When a hold ends by itself, the HUD says why ("let go (pinch lost)" or "let go (hand lost)"). The cube moves relative to where your hand was when you grabbed it, 1.6 times as far, so your hand can stay near the middle of the camera picture (where tracking is most reliable) while the cube still reaches the whole screen. At the edge of the screen the starting point slides along, so the cube reacts the moment you turn back. A small dead zone keeps a held cube from vibrating when your hand is still (tunable with `STILL_ZONE` at the top of `scene/scene.js`). While a pinch is held, a fist or unknown reading with the thumb and index tips still touching (closer than 0.2 of the hand size) counts as a pinch; to let go on purpose, open your hand or keep a fist for about half a second. The cube's centre always stays on screen (so it can always be pointed at again), its depth is limited, and small or sudden changes in hand size are filtered out |
+   | Pinch | Grabs the cube if the cursor was on it, then moves it with your hand. Moving the hand closer to or further from the camera moves the cube in depth. While the cube is held, the cursor ring is drawn on the cube itself. If the camera briefly loses the pinch (it happens when you move fast), the cube is kept and keeps following your hand, so circular motions stay smooth: for about 0.5 s if the camera reads a fist or unknown (most likely a misread pinch), about 0.15 s for a clear gesture such as an open palm (a real let-go), and about 0.45 s if the hand is not seen at all. When a hold ends by itself, the HUD says why ("let go (pinch lost)" or "let go (hand lost)"). The cube moves relative to where your hand was when you grabbed it, 1.6 times as far, so your hand can stay near the middle of the camera picture (where tracking is most reliable) while the cube still reaches the whole screen. At the edge of the screen the starting point slides along, so the cube reacts the moment you turn back. In the combined demo the page stops drawing while it is in Desktop mode, so the browser does not use the CPU or graphics chip then. A small dead zone keeps a held cube from vibrating when your hand is still (tunable with `STILL_ZONE` at the top of `scene/scene.js`). While a pinch is held, a fist or unknown reading with the thumb and index tips still touching (closer than 0.2 of the hand size) counts as a pinch; to let go on purpose, open your hand or keep a fist for about half a second. The cube's centre always stays on screen (so it can always be pointed at again), its depth is limited, and small or sudden changes in hand size are filtered out |
    | Open palm | Rotates the cube as the hand moves, like a trackball |
    | Peace | Scales the cube: hand up makes it bigger, hand down makes it smaller, between 0.4x and 3x (the HUD says "max size" or "min size" at the limits; lower and raise your hand again to keep going) |
    | Three fingers | Resets the cube (hold for about 0.3 s). Pressing `R` in the browser does the same |
@@ -95,13 +96,14 @@ webcam frame -> MediaPipe Hands -> measurements -> gesture rules -> smoother -> 
    ```
    python demo.py
    ```
-   It starts in Desktop mode. Click the camera window, then press `m` to switch to the 3D scene (the browser page opens the first time), `a` to arm desktop control (Desktop mode only, it always starts off) and `q` to quit. Use `python demo.py scene` to start in scene mode. The mode is shown in a banner on the camera window and on the web page. Switching modes always lets go of the mouse first, so the cube and the mouse can never be controlled at the same time.
+   It starts in Desktop mode. Press `m` to switch to the 3D scene (the browser page opens the first time), `a` to arm desktop control (Desktop mode only, it always starts off) and `q` to quit. These plain keys only work while the camera window is in front, so on Windows there are also **global hotkeys** that work from any window, for example while PowerPoint is in front: `Ctrl+Alt+S` switches mode, `Ctrl+Alt+A` arms or disarms, `Ctrl+Alt+Q` quits. A small background thread checks the keyboard every 10 ms, so a quick tap is not missed even when the camera loop is busy. If they ever do not respond, `python hotkeys.py` prints which keys Windows reports while another window is in front. Use `python demo.py scene` to start in scene mode. The mode is shown in a banner on the camera window and on the web page. Switching modes always lets go of the mouse first, so the cube and the mouse can never be controlled at the same time.
 7. Run the tests (no camera, mouse or browser needed):
    ```
    python test_actions.py
    python test_scene_server.py
    python test_gestures.py
    python test_demo.py
+   python test_hotkeys.py
    ```
 
 Good, even lighting and the whole hand in view give the best results.
@@ -117,8 +119,10 @@ Good, even lighting and the whole hand in view give the best results.
 | `smoother.py` | Majority-vote smoothing |
 | `actions.py` | Turns gestures into mouse and key actions (PyAutoGUI) |
 | `test_actions.py` | Tests for the desktop controller, using a fake mouse |
-| `demo.py` | The combined demo: Desktop mode and 3D scene mode in one program, switched with `m` |
+| `demo.py` | The combined demo: Desktop mode and 3D scene mode in one program, switched with `m` or `Ctrl+Alt+S` |
 | `test_demo.py` | Tests for the combined demo, using fake trackers, a fake mouse and a fake server |
+| `hotkeys.py` | Global hotkeys (`Ctrl+Alt+A / S / Q`) read from Windows by a background thread, so the demo can be controlled while another window is in front (run it alone to check the keys) |
+| `test_hotkeys.py` | Tests for the hotkeys, using a fake keyboard |
 | `scene_demo.py` | Live demo for the 3D scene: camera, gestures, messages to the browser |
 | `scene_server.py` | Builds the per-frame message and runs the WebSocket and web servers |
 | `test_gestures.py` | Tests for the held-pinch rule |
@@ -144,7 +148,8 @@ Limitations:
 - The data comes from one person in one lighting setup. Other people or very different lighting may need small threshold changes.
 - Three fingers is the weakest gesture (about 84% of the tuning data, 79.4% on a held-out set); the misses mostly read as peace or open palm. The 3-of-5 vote and the 0.3 s hold keep stray frames from flipping a slide.
 - A pinch made with the other fingers curled is recognised about 85% of the time (29 of 34 recorded frames), the rest read as a fist.
-- The cursor trails the hand by up to about 15 pixels while moving, so very small buttons are hard to hit.
+- Clicking works most of the time, but very small targets (for example menu items a few pixels tall) can still be missed. The cursor trails the hand a little while moving, and the camera sometimes misreads a pose. Pausing for about half a second on the target before pinching helps.
+- The global hotkeys (`Ctrl+Alt+A / S / Q`) need Windows; elsewhere only the plain keys in the camera window work.
 - Only one hand is tracked at a time.
 - A pinch with the other fingers curled is sometimes read as a fist, especially during fast movement. I checked whether a looser rule could fix this using my recordings: the thumb-to-index distance (0.17 to 0.62 for a fist, 0.01 to 0.35 for the pinch) and the index finger extension both overlap between the two, so any rule that rescued these frames would also make real fists look like pinches. A tight rule does help: while a pinch is already held, tips closer than 0.2 of the hand size keep it a pinch. On the recordings this rescues 3 of the 6 misread pinches and wrongly keeps only 1 of 32 real fists and none of the other poses (`gestures.keep_pinch`). For the remaining misreads, the scene keeps a held cube for about 0.5 s when the pinch is read as a fist or unknown.
 - Fast hand movement makes MediaPipe lose the hand for a few frames (up to about a third of the frames in my fast circular tests with the default settings). Measured with `scene_demo.py stats`: the camera read takes about 5 ms and tracking about 23 ms, so speed is about 28 to 30 FPS; the loss, not the speed, is the main source of lag.
@@ -167,6 +172,11 @@ Limitations:
 - **The cube left the screen.** Nothing limited it, and tilting the hand changes its apparent size, which pushed the cube towards the camera. The cube's centre is now kept on screen, depth is limited, and hand size is smoothed with a dead zone.
 - **Big circles reached the edge of the camera picture.** Hands near the frame edge are cut off or tilted, which caused fist misreads and lost hands. The cube now moves 1.6 times as far as the hand, so the hand can stay near the middle.
 - **Jittery motion.** A simulation showed that the roughness came mostly from messages arriving at uneven times (27 per second) and one-stage smoothing, not from landmark noise. Two-stage smoothing was 43% smoother in the simulation with no extra lag, and about 20% smoother in the browser. Filtering the hand position with a speed-based filter made no measurable difference for moving hands, so I left it out. A held cube still vibrated, though, because the camera's hand position wobbles by a few pixels and the 1.6 times gain magnifies it. A One Euro filter only helped a little (its speed estimate is itself noisy), but a dead zone worked: the hand position the cube sees only moves once the hand has moved further than a small zone, and the zone shrinks when the hand moves fast. In the browser test a held cube went from 3.6 px of vibration to none at typical noise (7.2 px to 4.8 px at twice the noise), at a cost of about +3% error on fast motion.
+- **The keys stopped working when I clicked another window.** OpenCV only sees key presses while its own window has focus, so `a` and `m` did nothing once PowerPoint was in front. I added global hotkeys read from Windows (`Ctrl+Alt+A / S / Q`). My first version looked at the keyboard once per camera frame and missed taps while the 3D page made the laptop slower, so a small background thread now checks every 10 ms. `Ctrl+Alt+M` was avoided because PowerPoint uses it for comments.
+- **Double-click never worked.** A click was one pinch, and two pinches take about 0.6 s, longer than the half second Windows allows between the two clicks. Two quick pinches at the same spot now send a real double-click.
+- **Slow clicks turned into drags.** Any pinch held for 0.55 s became a drag, but gesture detection adds a delay of its own, so a slightly slow click crossed the line. A drag now needs the hold **and** a real hand movement, like the drag threshold of a normal mouse.
+- **Clicks missed small targets.** Closing the fingers moves the knuckle a little, and for a few frames the gesture was still read as pointing, so the cursor drifted right before the click (about 75 px in a test). The cursor now goes back to the average aim point from 0.15 to 0.35 s earlier, which brought the click within 8 px of the aim in the test.
+- **The browser page slowed the hand tracking.** The 3D page kept drawing even in Desktop mode, which competes for the CPU and the integrated graphics. It now stops drawing in Desktop mode.
 - **Environment issues.** Library versions had to be matched (Python 3.11, MediaPipe 0.10.21) before everything installed cleanly.
 
 **What I learned**
@@ -174,5 +184,6 @@ Limitations:
 - A simple rule with a clear margin beats a complicated one.
 - Smoothing trades a little delay for a lot of stability, and it needs a way to give up on an old label.
 - Measure before fixing: timing the pipeline (`scene_demo.py stats`) showed the camera and tracking were fast (about 30 FPS) and that lost hands, not speed, caused the lag.
+- Tests with a fake mouse and keyboard catch logic errors, but only a live test on a real hand showed the problems that mattered most (double-click, slow clicks becoming drags, keys that need window focus). I tested live after every change.
 - Working in small, feature-by-feature commits makes the project easier to follow and debug.
 - Putting the mouse and keyboard behind a small interface made it possible to test the controller with a fake mouse, so bugs could be reproduced and fixed without a camera.

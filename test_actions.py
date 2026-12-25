@@ -18,6 +18,9 @@ class FakeBackend:
     def mouse_up(self):
         self.calls.append(("up",))
 
+    def double_click(self):
+        self.calls.append(("double",))
+
     def press(self, key):
         self.calls.append(("press", key))
 
@@ -178,10 +181,10 @@ def test_holding_a_pinch_drags():
     c.update("pointing", landmarks(0.5, 0.5), 0.0)
     c.update("pinch", landmarks(0.5, 0.5), 0.1)
     c.update("pinch", landmarks(0.8, 0.5), 0.3)          # before drag_delay: no move
-    assert [call[0] for call in backend.calls] == ["move", "down"]
-    c.update("pinch", landmarks(0.8, 0.5), 0.6)          # held 0.5 s: dragging
+    assert backend.calls[-1] == ("down",)                # pressed, and the hand shift did not move the cursor
+    c.update("pinch", landmarks(0.8, 0.5), 0.7)          # held 0.6 s: dragging
     assert backend.calls[-1][0] == "move"
-    c.update("fist", landmarks(0.8, 0.5), 0.7)
+    c.update("fist", landmarks(0.8, 0.5), 0.8)
     assert backend.calls[-1] == ("up",)
 
 
@@ -191,7 +194,7 @@ def test_losing_the_hand_or_disarming_lets_go_of_the_mouse():
     c.update("no hand", None, 0.1)
     assert backend.calls[-1] == ("up",)
     backend.calls.clear()
-    c.update("pinch", landmarks(0.5, 0.5), 0.2)
+    c.update("pinch", landmarks(0.5, 0.5), 5.0)          # much later: an ordinary pinch again
     c.set_armed(False)
     assert backend.calls[-1] == ("up",)
 
@@ -201,6 +204,128 @@ def test_fist_does_nothing():
     c.update("fist", landmarks(0.5, 0.5), 0.0)
     c.update("fist", landmarks(0.5, 0.5), 5.0)
     assert backend.calls == []
+
+
+def quick_pinch(c, start, length=0.25, pos=(0.5, 0.5)):
+    c.update("pinch", landmarks(*pos), start)
+    c.update("pinch", landmarks(*pos), start + length / 2)
+    c.update("fist", landmarks(*pos), start + length)
+
+
+def test_two_quick_pinches_are_a_double_click():
+    backend, c = fresh()
+    c.update("pointing", landmarks(0.5, 0.5), 0.0)
+    quick_pinch(c, 0.2)                                  # first click
+    backend.calls.clear()
+    quick_pinch(c, 0.9)                                  # 0.7 s later: too slow for Windows, fine for us
+    assert ("double",) in backend.calls
+    assert ("down",) not in backend.calls and ("up",) not in backend.calls
+
+
+def test_a_slow_second_pinch_is_just_another_click():
+    backend, c = fresh()
+    c.update("pointing", landmarks(0.5, 0.5), 0.0)
+    quick_pinch(c, 0.2)
+    backend.calls.clear()
+    quick_pinch(c, 2.0)                                  # a second and more later
+    assert ("double",) not in backend.calls
+    assert ("down",) in backend.calls and ("up",) in backend.calls
+
+
+def test_a_second_pinch_somewhere_else_is_not_a_double_click():
+    backend, c = fresh()
+    c.update("pointing", landmarks(0.3, 0.4), 0.0)
+    quick_pinch(c, 0.2, pos=(0.3, 0.4))
+    for i in range(30):                                  # point somewhere far away
+        c.update("pointing", landmarks(0.8, 0.6), 0.6 + i * 0.02)
+    backend.calls.clear()
+    quick_pinch(c, 1.0, pos=(0.8, 0.6))
+    assert ("double",) not in backend.calls
+    assert ("down",) in backend.calls
+
+
+def test_a_third_pinch_after_a_double_click_starts_fresh():
+    backend, c = fresh()
+    c.update("pointing", landmarks(0.5, 0.5), 0.0)
+    quick_pinch(c, 0.2)
+    quick_pinch(c, 0.8)                                  # double-click
+    backend.calls.clear()
+    quick_pinch(c, 1.4)
+    assert ("double",) not in backend.calls
+    assert ("down",) in backend.calls
+
+
+def test_a_held_pinch_after_a_click_is_never_a_double_click_and_still_drags():
+    backend, c = fresh()
+    c.update("pointing", landmarks(0.5, 0.5), 0.0)
+    quick_pinch(c, 0.2)
+    backend.calls.clear()
+    c.update("pinch", landmarks(0.5, 0.5), 0.9)          # quick second pinch starts: double-click
+    assert ("double",) in backend.calls
+    c.update("pinch", landmarks(0.7, 0.5), 1.6)          # even if held on, no drag starts from it
+    assert ("down",) not in backend.calls
+
+
+def test_a_pinch_held_still_never_drags():
+    backend, c = fresh()
+    c.update("pointing", landmarks(0.5, 0.5), 0.0)
+    c.update("pinch", landmarks(0.5, 0.5), 0.1)
+    for i in range(1, 40):                               # held for 3 s with only a little tremor
+        c.update("pinch", landmarks(0.5 + 0.004 * (i % 3), 0.5 + 0.003 * (i % 2)), 0.1 + i * 0.08)
+    c.update("fist", landmarks(0.5, 0.5), 3.4)
+    kinds = [call[0] for call in backend.calls]
+    assert kinds[-2:] == ["down", "up"]                  # no cursor movement while the button is held
+    assert c.last_action == "mouse up"
+
+
+def test_a_slow_click_still_counts_for_a_double_click():
+    backend, c = fresh()
+    c.update("pointing", landmarks(0.5, 0.5), 0.0)
+    c.update("pinch", landmarks(0.5, 0.5), 0.1)
+    c.update("pinch", landmarks(0.5, 0.5), 0.9)          # a slow, still pinch
+    c.update("fist", landmarks(0.5, 0.5), 1.0)
+    backend.calls.clear()
+    quick_pinch(c, 1.3)
+    assert ("double",) in backend.calls
+
+
+def test_a_drag_starts_only_after_the_hand_really_moves_and_then_follows():
+    backend, c = fresh()
+    c.update("pointing", landmarks(0.5, 0.5), 0.0)
+    c.update("pinch", landmarks(0.5, 0.5), 0.1)
+    c.update("pinch", landmarks(0.52, 0.5), 0.6)         # held long enough but moved only 0.02: no drag
+    assert c.last_action == "mouse down"
+    c.update("pinch", landmarks(0.6, 0.5), 0.7)          # moved 0.1: the drag starts
+    assert c.last_action == "dragging"
+    c.update("pinch", landmarks(0.5, 0.5), 0.8)          # once started it keeps following
+    assert c.last_action == "dragging"
+    c.update("fist", landmarks(0.5, 0.5), 0.9)
+    assert backend.calls[-1] == ("up",)
+
+
+def test_the_click_lands_where_you_aimed_not_where_the_hand_drifted_while_pinching():
+    backend, c = fresh()
+    for i in range(16):                                  # aiming steadily at the middle for 0.5 s
+        c.update("pointing", landmarks(0.5, 0.5), i * 0.033)
+    for i in range(4):                                   # closing the fingers moves the knuckle,
+        c.update("pointing", landmarks(0.53, 0.54), 0.55 + i * 0.033)   # still read as pointing
+    drifted = backend.calls[-1]
+    aim = map_to_screen(0.5, 0.5, 1920, 1080)
+    assert abs(drifted[1] - aim[0]) > 30                 # the cursor really did drift (about 75 px)
+    c.update("pinch", landmarks(0.53, 0.54), 0.70)
+    down = backend.calls.index(("down",))
+    before = backend.calls[down - 1]
+    assert before[0] == "move" and abs(before[1] - aim[0]) < 8 and abs(before[2] - aim[1]) < 8
+
+
+def test_a_deliberate_move_just_before_the_pinch_is_not_undone():
+    backend, c = fresh()
+    c.update("pointing", landmarks(0.2, 0.3), 0.0)
+    for i in range(1, 12):                               # sweep to a far target in 0.4 s, then pinch
+        c.update("pointing", landmarks(0.2 + 0.05 * i, 0.3 + 0.03 * i), i * 0.035)
+    before = len(backend.calls)
+    c.update("pinch", landmarks(0.75, 0.63), 0.45)
+    assert backend.calls[before:] == [("down",)]         # pressed where the cursor is, no jump back
 
 
 if __name__ == "__main__":

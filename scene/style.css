@@ -36,6 +36,7 @@ html, body {
 #legend { bottom: 16px; left: 16px; max-width: 360px; color: var(--muted); }
 #legend b { color: var(--text); }
 #legend div { padding: 1px 6px; border-radius: 6px; border-left: 3px solid transparent; }
+#legend div.note { margin-top: 4px; font-size: 0.85em; opacity: 0.85; }
 #legend div.active { background: rgba(56, 189, 248, 0.16); border-left-color: var(--accent); color: var(--text); }
 
 .dot {
