@@ -3,10 +3,12 @@
 Run:  python demo.py            (starts in Desktop mode)
       python demo.py scene      (starts in 3D scene mode)
 
-Keys (click the camera window first):
+Keys, when the camera window is in front:
   m   switch between Desktop mode and 3D scene mode
   a   arm / disarm desktop control (Desktop mode only; it always starts OFF)
   q   quit
+From any window (for example while PowerPoint is in front), on Windows:
+  Ctrl+Alt+S   switch mode      Ctrl+Alt+A   arm / disarm      Ctrl+Alt+Q   quit
 
 Desktop mode : cursor, click, drag, slides, play/pause (same as main.py).
 Scene mode   : grab, move, rotate and scale the cube in the browser
@@ -25,6 +27,7 @@ import cv2
 from actions import POINTER_BOX, DesktopController, PyAutoGUIBackend
 from gestures import PINCH, classify_gesture, keep_pinch
 from hand_tracker import HandTracker
+from hotkeys import NAMES, GlobalHotkeys
 from scene_demo import FLAGS, Stats, make_tracker, open_camera
 from scene_server import SceneServer, make_message
 from smoother import NO_HAND, GestureSmoother
@@ -59,12 +62,15 @@ class Demo:
             self.set_mode(SCENE if self.mode == DESKTOP else DESKTOP)
         elif key == ord("a") and self.mode == DESKTOP:
             self.controller.set_armed(not self.controller.armed)
+        elif key == ord("a"):
+            print("[demo] arming only works in Desktop mode (the mouse is already off here)")
         return False
 
     def set_mode(self, mode):
         if mode == self.mode:
             return
         self.controller.set_armed(False)    # always let go of the mouse first
+        print(f"[demo] mode: {mode}" + ("   (mouse disarmed, press Ctrl+Alt+A to arm again)" if mode == DESKTOP else ""))
         self.mode = mode
         self.smoother = GestureSmoother()   # no stale label from the other mode
         self.stable = NO_HAND
@@ -120,7 +126,12 @@ def draw_overlay(frame, demo, gesture, raw, norm, fps_text, linked):
         box_colour = (0, 0, 255) if demo.controller.armed else (120, 120, 120)
         cv2.rectangle(frame, (int(left * w), int(top * h)), (int(right * w), int(bottom * h)), box_colour, 1)
         if norm is not None:
-            cv2.circle(frame, (int(norm[INDEX_MCP][0] * w), int(norm[INDEX_MCP][1] * h)), 6, (0, 255, 255), -1)
+            kx, ky = norm[INDEX_MCP][0], norm[INDEX_MCP][1]
+            inside = left <= kx <= right and top <= ky <= bottom
+            cv2.circle(frame, (int(kx * w), int(ky * h)), 6, (0, 255, 255) if inside else (0, 0, 255), -1)
+            if not inside:      # the cursor sticks to a screen edge while the knuckle is outside the box
+                cv2.putText(frame, "knuckle outside the box: cursor stays at the screen edge", (10, h - 36),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 1)
         armed = demo.controller.armed
         cv2.putText(frame, f"Desktop control: {'ON' if armed else 'OFF (press a)'}", (10, 105),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255) if armed else (200, 200, 200), 2)
@@ -129,8 +140,8 @@ def draw_overlay(frame, demo, gesture, raw, norm, fps_text, linked):
     else:
         cv2.putText(frame, "Browser: connected" if linked else "Browser: waiting...", (10, 105),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0) if linked else (0, 0, 255), 2)
-    cv2.putText(frame, "m: switch mode   a: arm desktop   q: quit", (10, h - 12),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.55, (230, 230, 230), 1)
+    cv2.putText(frame, "Ctrl+Alt+  S: switch mode   A: arm desktop   Q: quit  (any window)", (10, h - 12),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.5, (230, 230, 230), 1)
 
 
 def main():
@@ -150,7 +161,11 @@ def main():
     demo = Demo(server, PyAutoGUIBackend(), HandTracker(**desktop_settings), make_tracker(),
                 start_mode=SCENE if "scene" in FLAGS else DESKTOP)
     stats = Stats()
+    hotkeys = GlobalHotkeys(threaded=True)
+    hotkeys.start()
     print(f"Combined demo running (starts in {demo.mode} mode). Scene page: {server.url}")
+    if hotkeys.available:
+        print("Works from any window: Ctrl+Alt+S switch mode, Ctrl+Alt+A arm / disarm, Ctrl+Alt+Q quit.")
     frame_start = time.perf_counter()
 
     try:
@@ -170,6 +185,10 @@ def main():
                          f"FPS {avg_fps:.0f} (low {worst_fps:.0f})", linked)
             cv2.imshow("Gesture Controller", frame)
             key = cv2.waitKey(1) & 0xFF
+            hotkey = hotkeys.poll()             # works even when another window is in front
+            if hotkey is not None:
+                key = hotkey
+                print(f"[hotkey] {NAMES[hotkey]}")
             t3 = time.perf_counter()
 
             stats.add(t3 - frame_start,
@@ -180,6 +199,7 @@ def main():
             if demo.handle_key(key):
                 break
     finally:
+        hotkeys.stop()
         demo.controller.set_armed(False)        # always let go of the mouse
         server.send(make_message(None, None))   # tell the page the hand is gone
         time.sleep(0.1)
