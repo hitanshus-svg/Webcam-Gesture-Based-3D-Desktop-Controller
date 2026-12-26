@@ -10,7 +10,7 @@ def on_result(result, output_image, ts):
     latest_result = result
 
 options = mp.tasks.vision.HandLandmarkerOptions(
-    base_options=mp.tasks.BaseOptions(model_asset_path="hand_landmarker/hand_landmarker.task"),
+    base_options=mp.tasks.BaseOptions(model_asset_path="tools/hand_landmarker.task"),
     running_mode=mp.tasks.vision.RunningMode.LIVE_STREAM,
     num_hands=1,
     result_callback=on_result,
