@@ -39,6 +39,7 @@ class HandTracker:
         )
         self._landmarker = vision.HandLandmarker.create_from_options(options)
         self._last_timestamp = -1
+        self.sides = []
 
     def find_hands(self, frame):
         """Return a list of hands, each a list of 21 landmarks."""
@@ -50,6 +51,10 @@ class HandTracker:
         self._last_timestamp = timestamp
 
         result = self._landmarker.detect_for_video(image, timestamp)
+        self.sides = [side[0].category_name for side in result.handedness]
+        if len(self.sides) == 2 and self.sides[0] == self.sides[1]:
+            # MediaPipe sometimes gives both hands the same side.
+            self.sides = ["Left", "Right"]
         return result.hand_landmarks
 
     def close(self):
