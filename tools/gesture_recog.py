@@ -3,6 +3,10 @@ import cv2 as cv
 import mediapipe as mp
 import tools.gesture_func as f
 
+from collections import Counter, deque
+history = deque(maxlen=7)
+confidence = 0
+
 wrist = None
 latest_result = None
 def on_result(result, output_image, ts):
@@ -58,6 +62,10 @@ def capture():
         for pt in pts:
             cv.circle(frame, pt, 4, (0, 255, 0), -1)
 
+    history.append(gesture)
+    global confidence
+    gesture, count = Counter(history).most_common(1)[0]
+    confidence = count / len(history)
     return gesture, frame
 
 def close():

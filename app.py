@@ -10,6 +10,7 @@ FACES = [(0,1,2,3), (4,5,6,7), (0,4,7,3), (1,5,6,2), (3,2,6,7), (0,1,5,4)]
 SHADES = [0.5, 1.0, 0.65, 0.8, 0.9, 0.4]
 
 pygame.init()
+font = pygame.font.Font(None, 26)
 pygame.display.set_mode((800, 600), DOUBLEBUF | OPENGL | RESIZABLE)
 pygame.display.set_caption("Gesture Controller")
 glEnable(GL_DEPTH_TEST)
@@ -38,13 +39,24 @@ def draw_cube(pos, size, rx, ry, color):
 def draw_camera(frame, gesture):
     h, w = frame.shape[:2]
     small = cv.resize(frame, (240, 240 * h // w))
-    cv.putText(small, gesture, (10, 25), cv.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
     rgb = cv.flip(cv.cvtColor(small, cv.COLOR_BGR2RGB), 0)
 
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1)
     win_w, win_h = pygame.display.get_window_size()
-    glWindowPos2d(win_w - rgb.shape[1] - 10, win_h - rgb.shape[0] - 10)
+    x = win_w - rgb.shape[1] - 10
+    y = win_h - rgb.shape[0] - 10
+
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1)
+    glWindowPos2d(x, y)
     glDrawPixels(rgb.shape[1], rgb.shape[0], GL_RGB, GL_UNSIGNED_BYTE, rgb)
+
+    lines = [f"Gesture: {gesture}", f"Confidence: {gr.confidence:.0%}", f"FPS: {clock.get_fps():.0f}"]
+
+    for line in lines:
+        label = font.render(line, True, (0, 255, 0), (0, 0, 0))
+        data = pygame.image.tostring(label, "RGB", True)
+        y -= label.get_height() + 4
+        glWindowPos2d(win_w - label.get_width() - 10, y)
+        glDrawPixels(label.get_width(), label.get_height(), GL_RGB, GL_UNSIGNED_BYTE, data)
 
 pos, size, rx, ry = [0, 0], 1.0, 0, 0
 color = (1.0, 0.5, 0.0)
