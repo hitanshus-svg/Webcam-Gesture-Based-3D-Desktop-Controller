@@ -3,15 +3,19 @@
 venv/
 __pycache__/
 *.py[cod]
-*$py.class
 *.egg-info/
 .pytest_cache/
 .ruff_cache/
 
-# macOS & Editors
+# Node.js
+node_modules/
+dist/
+
+# macOS and editors
 .DS_Store
 .vscode/
 .idea/
 
-# Models
+# Required MediaPipe model
 models/*.task
+!models/hand_landmarker.task
