@@ -11,8 +11,9 @@ import cv2
 import mediapipe as mp
 
 from src.gesture_recognizer import GesturePipeline, GestureResult
+from src.ws_server import ActionMapper, GestureWebSocketServer
 
-WINDOW_NAME = "Week 2 - Gesture Recognition MVP"
+WINDOW_NAME = "Week 3 - Stark Expo 3D Hologram Controller"
 MODEL_PATH = Path(__file__).resolve().parent.parent / "models" / "hand_landmarker.task"
 MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/"
@@ -34,10 +35,16 @@ def ensure_model() -> Path:
     return MODEL_PATH
 
 
-def draw_gesture_hud(frame, result: GestureResult, fps: float) -> None:
-    """Draw a clean semi-transparent HUD and gesture-specific visual feedback."""
+def draw_gesture_hud(
+    frame,
+    result: GestureResult,
+    fps: float,
+    ws_clients: int,
+    ws_rtt_ms: float,
+) -> None:
+    """Draw a semi-transparent HUD and gesture-specific visual feedback."""
     overlay = frame.copy()
-    cv2.rectangle(overlay, (12, 12), (390, 154), (20, 22, 28), -1)
+    cv2.rectangle(overlay, (12, 12), (390, 188), (20, 22, 28), -1)
     cv2.addWeighted(overlay, 0.72, frame, 0.28, 0, frame)
 
     color = STATE_COLORS.get(result.state, (200, 200, 200))
@@ -71,6 +78,10 @@ def draw_gesture_hud(frame, result: GestureResult, fps: float) -> None:
         else "No hand detected  |  [F] Fullscreen  [Q] Quit"
     )
     cv2.putText(frame, footer, (24, 138), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (180, 185, 195), 1, cv2.LINE_AA)
+
+    # WebSocket status
+    ws_text = f"WS Clients: {ws_clients}  |  RTT: {ws_rtt_ms:.1f} ms"
+    cv2.putText(frame, ws_text, (24, 172), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (120, 230, 255), 1, cv2.LINE_AA)
 
     # On-hand visual cues using smoothed coordinates
     if result.smoothed_pts is not None:
@@ -123,6 +134,11 @@ def main() -> None:
     mp_styles = mp.tasks.vision.drawing_styles
 
     pipeline = GesturePipeline(confirm_frames=5, release_frames=4)
+    mapper = ActionMapper()
+    ws_server = GestureWebSocketServer(host="127.0.0.1", port=8765)
+    ws_server.start()
+    print("WebSocket server listening on ws://127.0.0.1:8765")
+
     start_time = time.perf_counter()
     last_ts = -1
     frame_times: deque[float] = deque(maxlen=30)
@@ -164,11 +180,19 @@ def main() -> None:
                     )
 
                 result = pipeline.process(primary_hand, frame_w, frame_h)
+                payload = mapper.map(result, frame_w, frame_h)
+                ws_server.publish(payload)
 
                 if result.just_triggered:
                     print(f"[TRIGGERED] {result.gesture} (conf={result.confidence:.2f})")
 
-                draw_gesture_hud(frame, result, fps)
+                draw_gesture_hud(
+                    frame,
+                    result,
+                    fps,
+                    ws_server.client_count,
+                    ws_server.last_rtt_ms,
+                )
                 cv2.imshow(WINDOW_NAME, frame)
 
                 key = cv2.waitKey(1) & 0xFF
@@ -182,6 +206,7 @@ def main() -> None:
                 if cv2.getWindowProperty(WINDOW_NAME, cv2.WND_PROP_VISIBLE) < 1:
                     break
     finally:
+        ws_server.stop()
         cap.release()
         cv2.destroyAllWindows()
 
