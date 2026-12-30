@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Stark Expo — 3D Gesture Hologram Controller</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #091a2e 0%, #030711 78%);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: #d8f3ff;
+      user-select: none;
+    }
+
+    #hud {
+      position: fixed; top: 16px; left: 16px; width: 325px;
+      background: rgba(6, 16, 30, 0.82);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      box-shadow: 0 0 24px rgba(14, 165, 233, 0.16);
+      border-radius: 12px; padding: 14px 16px; z-index: 10;
+    }
+    .title {
+      display: flex; justify-content: space-between; align-items: center;
+      font-weight: 700; font-size: 14px; letter-spacing: 0.06em;
+      text-transform: uppercase; color: #7dd3fc; margin-bottom: 10px;
+    }
+    .badge {
+      padding: 2px 8px; border-radius: 999px; font-size: 10px;
+      font-weight: 700; letter-spacing: 0.05em;
+    }
+    .ok { background: rgba(34, 211, 238, 0.18); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.55); }
+    .warn { background: rgba(248, 113, 113, 0.18); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.55); }
+    .row {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 6px; font-size: 12.5px; color: #94c5e0;
+    }
+    .row strong { color: #e0f7ff; font-weight: 600; }
+
+    .guide {
+      margin-top: 10px; padding-top: 10px;
+      border-top: 1px solid rgba(56, 189, 248, 0.22);
+      font-size: 11.5px; color: #8cb8d0; line-height: 1.6;
+    }
+    .guide b { color: #7dd3fc; }
+
+    .actions {
+      margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 7px;
+    }
+    button {
+      padding: 6px 8px; border-radius: 7px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(14, 34, 58, 0.85); color: #d8f3ff;
+      cursor: pointer; font-size: 11.5px; font-weight: 600;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover { background: rgba(24, 58, 94, 0.95); border-color: #38bdf8; }
+    button.active-btn { background: rgba(6, 182, 212, 0.32); border-color: #22d3ee; color: #ffffff; }
+
+    /* Finalization / Synthesis Banner */
+    #banner {
+      position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+      padding: 12px 24px; border-radius: 10px; text-align: center;
+      background: rgba(6, 22, 42, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.7);
+      box-shadow: 0 0 30px rgba(34, 211, 238, 0.35);
+      z-index: 12; opacity: 0; pointer-events: none;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    #banner.show { opacity: 1; }
+    #banner h2 {
+      font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase;
+      color: #67e8f9; margin-bottom: 3px;
+    }
+    #banner p { font-size: 12px; color: #bae6fd; }
+    #banner.gold { border-color: rgba(250, 204, 21, 0.85); box-shadow: 0 0 35px rgba(250, 204, 21, 0.35); }
+    #banner.gold h2 { color: #fde047; }
+
+    /* Jarvis Holographic Reticle + Delete Ring */
+    #reticle-wrap {
+      position: fixed; left: 50%; top: 50%;
+      width: 48px; height: 48px;
+      transform: translate(-50%, -50%);
+      pointer-events: none; z-index: 15;
+    }
+    #reticle-wrap svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+    #reticle-base {
+      fill: none; stroke: rgba(56, 189, 248, 0.55); stroke-width: 2;
+      transition: stroke 0.12s;
+    }
+    #reticle-progress {
+      fill: none; stroke: #ff4d4f; stroke-width: 3.2;
+      stroke-linecap: round;
+      stroke-dasharray: 125.66; stroke-dashoffset: 125.66;
+    }
+    #reticle-dot {
+      position: absolute; left: 50%; top: 50%;
+      width: 6px; height: 6px; border-radius: 50%;
+      background: #38bdf8; transform: translate(-50%, -50%);
+      box-shadow: 0 0 10px #38bdf8;
+      transition: background 0.12s, transform 0.1s;
+    }
+    #reticle-wrap.grabbing #reticle-base { stroke: #4ade80; }
+    #reticle-wrap.grabbing #reticle-dot { background: #4ade80; transform: translate(-50%, -50%) scale(1.4); }
+    #reticle-wrap.deleting #reticle-base { stroke: rgba(255, 77, 79, 0.55); }
+    #reticle-wrap.deleting #reticle-dot { background: #ff4d4f; }
+    #reticle-label {
+      position: absolute; left: 50%; top: 52px; transform: translateX(-50%);
+      font-size: 10px; font-weight: 700; letter-spacing: 0.08em;
+      white-space: nowrap; color: #7dd3fc; text-transform: uppercase;
+      text-shadow: 0 0 8px rgba(0, 0, 0, 0.9);
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="title">
+      <span>Stark Expo Hologram</span>
+      <span id="ws-status" class="badge warn">DISCONNECTED</span>
+    </div>
+    <div class="row"><span>Gesture</span><strong id="hud-gesture">NONE</strong></div>
+    <div class="row"><span>Action</span><strong id="hud-action">IDLE</strong></div>
+    <div class="row"><span>Target</span><strong id="hud-target">None</strong></div>
+    <div class="row"><span>Structures</span><strong id="hud-counts">Core: 7 | Clutter: 12</strong></div>
+    <div class="row"><span>Stream / RTT</span><strong id="hud-perf">0 Hz | -- ms</strong></div>
+
+    <div class="guide">
+      <b>Pointing:</b> Hold 0.85s on structure to delete<br />
+      <b>Pinch:</b> Grab &amp; move structure on grid<br />
+      <b>Open Palm:</b> Resize hovered structure / Orbit city<br />
+      <b>Peace Sign:</b> Zoom camera in / out<br />
+      <b>Thumbs Up:</b> Finalize &amp; synthesize Arc Core
+    </div>
+
+    <div class="actions">
+      <button id="btn-palm">Palm: Auto</button>
+      <button id="btn-undo">Undo Delete (Z)</button>
+      <button id="btn-finalize">Finalize (Space)</button>
+      <button id="btn-reset">Reset City (R)</button>
+    </div>
+  </div>
+
+  <div id="banner">
+    <h2 id="banner-title">BLUEPRINT FINALIZED</h2>
+    <p id="banner-sub">Give Thumbs Up again to resume editing</p>
+  </div>
+
+  <div id="reticle-wrap">
+    <svg viewBox="0 0 48 48">
+      <circle id="reticle-base" cx="24" cy="24" r="20" />
+      <circle id="reticle-progress" cx="24" cy="24" r="20" />
+    </svg>
+    <div id="reticle-dot"></div>
+    <div id="reticle-label"></div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+  <script type="module">
+    import * as THREE from "three";
+
+    // =========================================================================
+    // 1. SCENE, CAMERA & RENDERER
+    // =========================================================================
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x040b18, 0.032);
+
+    const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 100);
+    let camDist = 10.5;
+    let targetCamDist = 10.5;
+    let camPitch = 0.56; // radians above horizontal
+    let targetCamPitch = 0.56;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    // Lighting for translucent hologram shading
+    scene.add(new THREE.AmbientLight(0x7dd3fc, 0.7));
+    const keyLight = new THREE.DirectionalLight(0x38bdf8, 1.4);
+    keyLight.position.set(6, 12, 8);
+    scene.add(keyLight);
+    const coreLight = new THREE.PointLight(0x22d3ee, 2.4, 22);
+    coreLight.position.set(0, 2.5, 0);
+    scene.add(coreLight);
+
+    // Root turntable group (rotates the whole holographic city)
+    const cityGroup = new THREE.Group();
+    scene.add(cityGroup);
+
+    // =========================================================================
+    // 2. HOLOGRAPHIC BASE TABLE (STARK EXPO CIRCULAR PLATFORM)
+    // =========================================================================
+    const platformGroup = new THREE.Group();
+    cityGroup.add(platformGroup);
+
+    const baseDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.3, 5.5, 0.14, 64),
+      new THREE.MeshStandardMaterial({
+        color: 0x062038, emissive: 0x082f49, emissiveIntensity: 0.45,
+        transparent: true, opacity: 0.58, roughness: 0.3, metalness: 0.6
+      })
+    );
+    baseDisc.position.y = -0.07;
+    platformGroup.add(baseDisc);
+
+    // Concentric holographic rings
+    [1.2, 2.45, 3.8, 5.3].forEach((r, idx) => {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(r - 0.025, r + 0.025, 64),
+        new THREE.MeshBasicMaterial({
+          color: idx === 3 ? 0x38bdf8 : 0x0ea5e9,
+          transparent: true, opacity: idx === 3 ? 0.85 : 0.35, side: THREE.DoubleSide
+        })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.006;
+      platformGroup.add(ring);
+    });
+
+    const polarGrid = new THREE.PolarGridHelper(5.2, 12, 6, 64, 0x0ea5e9, 0x0c4a6e);
+    polarGrid.position.y = 0.004;
+    polarGrid.material.transparent = true;
+    polarGrid.material.opacity = 0.38;
+    platformGroup.add(polarGrid);
+
+    // Subtle floating dust particles for hologram atmosphere
+    const pCount = 160;
+    const pPositions = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const rad = Math.random() * 5.2;
+      pPositions[i * 3] = Math.cos(angle) * rad;
+      pPositions[i * 3 + 1] = 0.2 + Math.random() * 3.8;
+      pPositions[i * 3 + 2] = Math.sin(angle) * rad;
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute("position", new THREE.BufferAttribute(pPositions, 3));
+    const holoParticles = new THREE.Points(
+      pGeo,
+      new THREE.PointsMaterial({ color: 0x7dd3fc, size: 0.045, transparent: true, opacity: 0.5 })
+    );
+    cityGroup.add(holoParticles);
+
+    // =========================================================================
+    // 3. PROCEDURAL STARK EXPO CITY STRUCTURES
+    // =========================================================================
+    const structures = [];
+    const undoStack = [];
+    const dissolving = [];
+
+    function addHoloPart(parent, geometry, colorHex, edgeHex, opacity, structRef, offsetY = 0) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: colorHex,
+        emissive: colorHex,
+        emissiveIntensity: 0.32,
+        transparent: true,
+        opacity,
+        roughness: 0.25,
+        metalness: 0.2,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(geometry, mat);
+      mesh.position.y = offsetY;
+      mesh.userData.structure = structRef;
+      parent.add(mesh);
+
+      const edgeMat = new THREE.LineBasicMaterial({
+        color: edgeHex, transparent: true, opacity: Math.min(opacity + 0.45, 0.95)
+      });
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), edgeMat);
+      edges.position.y = offsetY;
+      parent.add(edges);
+
+      structRef.hitMeshes.push(mesh);
+      structRef.materials.push(mat);
+      structRef.edgeMaterials.push(edgeMat);
+      return mesh;
+    }
+
+    function createStructure({ name, category, x, z, rotY = 0, builder }) {
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+      group.rotation.y = rotY;
+      cityGroup.add(group);
+
+      // Ground shadow ring visible when grabbed/lifted
+      const pad = new THREE.Mesh(
+        new THREE.RingGeometry(0.28, 0.42, 24),
+        new THREE.MeshBasicMaterial({
+          color: 0x4ade80, transparent: true, opacity: 0.0, side: THREE.DoubleSide
+        })
+      );
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.y = 0.015;
+      group.add(pad);
+
+      const struct = {
+        name,
+        category, // "core" (part of the hidden atom) or "clutter" (roads/trees/pavilions)
+        group,
+        pad,
+        homePos: new THREE.Vector3(x, 0, z),
+        homeRotY: rotY,
+        targetY: 0,
+        baseColor: category === "core" ? 0x0ea5e9 : 0x38bdf8,
+        baseEdge: category === "core" ? 0x67e8f9 : 0x7dd3fc,
+        hitMeshes: [],
+        materials: [],
+        edgeMaterials: [],
+        coreNode: null,
+        deleted: false,
+        dissolving: false,
+      };
+
+      builder(group, struct);
+      structures.push(struct);
+      return struct;
+    }
+
+    function buildCity() {
+      // Clear any previous city structures
+      while (structures.length) {
+        const s = structures.pop();
+        cityGroup.remove(s.group);
+      }
+      undoStack.length = 0;
+      dissolving.length = 0;
+
+      // --- A. CENTRAL UNISPHERE CORE (Inspired by 1974 Stark Expo Globe) ---
+      createStructure({
+        name: "Unisphere Core",
+        category: "core",
+        x: 0, z: 0,
+        builder(g, s) {
+          addHoloPart(g, new THREE.CylinderGeometry(0.42, 0.58, 0.35, 16), 0x0284c7, 0x67e8f9, 0.34, s, 0.175);
+          addHoloPart(g, new THREE.IcosahedronGeometry(0.56, 1), 0x22d3ee, 0xa5f3fc, 0.28, s, 1.15);
+          const node = new THREE.Mesh(
+            new THREE.SphereGeometry(0.18, 16, 16),
+            new THREE.MeshBasicMaterial({ color: 0xe0f2fe })
+          );
+          node.position.y = 1.15;
+          g.add(node);
+          s.coreNode = node;
+        },
+      });
+
+      // --- B. 6 SYMMETRIC OUTER REACTOR TOWERS (Forming the Atom Hexagon) ---
+      const towerDesigns = [
+        { name: "Stark Spire North",   w: 0.55, h: 1.9, d: 0.55, style: "spire" },
+        { name: "Quantum Tower NE",    w: 0.62, h: 1.5, d: 0.50, style: "stepped" },
+        { name: "Nexus Hall SE",       w: 0.58, h: 1.65, d: 0.58, style: "hex" },
+        { name: "Expo Beacon South",   w: 0.54, h: 1.8, d: 0.54, style: "spire" },
+        { name: "Vanguard Tower SW",   w: 0.64, h: 1.45, d: 0.48, style: "stepped" },
+        { name: "Aegis Dome NW",       w: 0.60, h: 1.55, d: 0.60, style: "hex" },
+      ];
+
+      towerDesigns.forEach((td, i) => {
+        const angle = (i / 6) * Math.PI * 2 - Math.PI / 2;
+        const r = 2.45;
+        createStructure({
+          name: td.name,
+          category: "core",
+          x: Math.cos(angle) * r,
+          z: Math.sin(angle) * r,
+          rotY: -angle,
+          builder(g, s) {
+            if (td.style === "hex") {
+              addHoloPart(g, new THREE.CylinderGeometry(td.w * 0.55, td.w * 0.65, td.h, 6), 0x0ea5e9, 0x67e8f9, 0.28, s, td.h / 2);
+              addHoloPart(g, new THREE.SphereGeometry(td.w * 0.48, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0x38bdf8, 0xa5f3fc, 0.30, s, td.h);
+            } else if (td.style === "stepped") {
+              addHoloPart(g, new THREE.BoxGeometry(td.w, td.h * 0.62, td.d), 0x0ea5e9, 0x67e8f9, 0.28, s, td.h * 0.31);
+              addHoloPart(g, new THREE.BoxGeometry(td.w * 0.68, td.h * 0.38, td.d * 0.68), 0x22d3ee, 0xa5f3fc, 0.30, s, td.h * 0.81);
+            } else {
+              addHoloPart(g, new THREE.BoxGeometry(td.w, td.h * 0.78, td.d), 0x0ea5e9, 0x67e8f9, 0.28, s, td.h * 0.39);
+              addHoloPart(g, new THREE.ConeGeometry(td.w * 0.45, td.h * 0.32, 4), 0x22d3ee, 0xa5f3fc, 0.32, s, td.h * 0.94);
+            }
+            // Inner glowing energy node (revealed during synthesis)
+            const node = new THREE.Mesh(
+              new THREE.OctahedronGeometry(0.11, 0),
+              new THREE.MeshBasicMaterial({ color: 0xfef08a })
+            );
+            node.position.y = td.h * 0.62;
+            g.add(node);
+            s.coreNode = node;
+          },
+        });
+      });
+
+      // --- C. CLUTTER: 4 MAIN ROADS ---
+      const roadSpecs = [
+        { name: "North Boulevard", x: 0, z: -3.55, w: 0.48, d: 2.3 },
+        { name: "South Boulevard", x: 0, z: 3.55,  w: 0.48, d: 2.3 },
+        { name: "East Expressway", x: 3.55, z: 0,  w: 2.3,  d: 0.48 },
+        { name: "West Expressway", x: -3.55, z: 0, w: 2.3,  d: 0.48 },
+      ];
+      roadSpecs.forEach((rd) => {
+        createStructure({
+          name: rd.name,
+          category: "clutter",
+          x: rd.x, z: rd.z,
+          builder(g, s) {
+            s.baseColor = 0x1d4ed8;
+            s.baseEdge = 0x60a5fa;
+            addHoloPart(g, new THREE.BoxGeometry(rd.w, 0.08, rd.d), 0x1d4ed8, 0x60a5fa, 0.32, s, 0.04);
+          },
+        });
+      });
+
+      // --- D. CLUTTER: 4 OUTER PAVILION BLOCKS ---
+      const pavAngles = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
+      pavAngles.forEach((ang, idx) => {
+        const r = 3.85;
+        createStructure({
+          name: `Expo Pavilion ${idx + 1}`,
+          category: "clutter",
+          x: Math.cos(ang) * r,
+          z: Math.sin(ang) * r,
+          rotY: -ang,
+          builder(g, s) {
+            s.baseColor = 0x2563eb;
+            s.baseEdge = 0x93c5fd;
+            addHoloPart(g, new THREE.BoxGeometry(0.95, 0.55, 0.62), 0x2563eb, 0x93c5fd, 0.26, s, 0.275);
+          },
+        });
+      });
+
+      // --- E. CLUTTER: 4 PARK TREES ---
+      const treeSpots = [
+        { x: 1.35, z: 1.35 }, { x: -1.35, z: 1.35 },
+        { x: 1.35, z: -1.35 }, { x: -1.35, z: -1.35 },
+      ];
+      treeSpots.forEach((pt, idx) => {
+        createStructure({
+          name: `Park Tree ${idx + 1}`,
+          category: "clutter",
+          x: pt.x, z: pt.z,
+          builder(g, s) {
+            s.baseColor = 0x10b981;
+            s.baseEdge = 0x6ee7b7;
+            addHoloPart(g, new THREE.CylinderGeometry(0.05, 0.07, 0.32, 6), 0x059669, 0x34d399, 0.35, s, 0.16);
+            addHoloPart(g, new THREE.ConeGeometry(0.28, 0.62, 6), 0x10b981, 0x6ee7b7, 0.30, s, 0.58);
+          },
+        });
+      });
+    }
+
+    // =========================================================================
+    // 4. FINALIZE / ARC REACTOR SYNTHESIS VISUALS
+    // =========================================================================
+    const synthesisGroup = new THREE.Group();
+    synthesisGroup.visible = false;
+    cityGroup.add(synthesisGroup);
+
+    const reactorRings = [];
+    [1.15, 1.55, 2.05].forEach((r, idx) => {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(r, 0.025, 12, 64),
+        new THREE.MeshBasicMaterial({
+          color: idx === 1 ? 0xfde047 : 0x38bdf8,
+          transparent: true, opacity: 0.85
+        })
+      );
+      ring.position.y = 1.15;
+      synthesisGroup.add(ring);
+      reactorRings.push(ring);
+    });
+
+    const beamGroup = new THREE.Group();
+    synthesisGroup.add(beamGroup);
+
+    function rebuildSynthesisBeams() {
+      while (beamGroup.children.length) {
+        const child = beamGroup.children.pop();
+        child.geometry.dispose();
+        child.material.dispose();
+      }
+
+      const activeCore = structures.filter((s) => !s.deleted && s.category === "core");
+      const activeAll = structures.filter((s) => !s.deleted);
+      const targets = activeCore.length >= 2 ? activeCore : activeAll;
+      if (targets.length < 2) return;
+
+      const pts = targets.map((s) => {
+        const y = s.coreNode ? s.coreNode.position.y * s.group.scale.y : 0.6;
+        return new THREE.Vector3(s.group.position.x, y, s.group.position.z);
+      });
+
+      const beamMat = new THREE.LineBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.92 });
+      const goldMat = new THREE.LineBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.95 });
+
+      // Connect center (index 0) to every outer node + ring around outer nodes
+      for (let i = 1; i < pts.length; i++) {
+        const spokeGeo = new THREE.BufferGeometry().setFromPoints([pts[0], pts[i]]);
+        beamGroup.add(new THREE.Line(spokeGeo, beamMat));
+
+        const next = i + 1 < pts.length ? i + 1 : 1;
+        if (pts.length >= 3) {
+          const ringGeo = new THREE.BufferGeometry().setFromPoints([pts[i], pts[next]]);
+          beamGroup.add(new THREE.Line(ringGeo, goldMat));
+        }
+      }
+    }
+
+    // =========================================================================
+    // 5. INTERACTION STATE & UI HOOKS
+    // =========================================================================
+    let hoveredStruct = null;
+    let selectedStruct = null;
+    let grabbedStruct = null;
+    let isFinalized = false;
+
+    // Open Palm mode: "AUTO" | "RESIZE" | "ORBIT"
+    const PALM_MODES = ["AUTO", "RESIZE", "ORBIT"];
+    let palmModeIdx = 0;
+    let palmActiveOp = null; // "RESIZE" | "ORBIT" | null
+    let palmTarget = null;
+
+    // Pointing hold-to-delete state
+    const DELETE_HOLD_SEC = 0.85;
+    let currentAction = "IDLE";
+    let deleteTarget = null;
+    let deleteProgress = 0.0;
+    let deleteCooldownUntil = 0;
+
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2(0, 0);
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+    // DOM references
+    const elStatus = document.getElementById("ws-status");
+    const elGesture = document.getElementById("hud-gesture");
+    const elAction = document.getElementById("hud-action");
+    const elTarget = document.getElementById("hud-target");
+    const elCounts = document.getElementById("hud-counts");
+    const elPerf = document.getElementById("hud-perf");
+    const elBanner = document.getElementById("banner");
+    const elBannerTitle = document.getElementById("banner-title");
+    const elBannerSub = document.getElementById("banner-sub");
+    const elReticleWrap = document.getElementById("reticle-wrap");
+    const elReticleProg = document.getElementById("reticle-progress");
+    const elReticleLabel = document.getElementById("reticle-label");
+    const btnPalm = document.getElementById("btn-palm");
+    const btnFinalize = document.getElementById("btn-finalize");
+
+    const RING_CIRC = 2 * Math.PI * 20;
+
+    function getCounts() {
+      let core = 0, clutter = 0;
+      for (const s of structures) {
+        if (s.deleted || s.dissolving) continue;
+        if (s.category === "core") core++;
+        else clutter++;
+      }
+      return { core, clutter };
+    }
+
+    function updateCountsUI() {
+      const { core, clutter } = getCounts();
+      elCounts.textContent = `Core: ${core} | Clutter: ${clutter}`;
+    }
+
+    function updateHighlights() {
+      for (const s of structures) {
+        if (s.deleted || s.dissolving) continue;
+        let color = s.baseColor;
+        let edge = s.baseEdge;
+        let emissive = 0.30;
+
+        if (isFinalized && s.category === "core") {
+          color = 0x38bdf8;
+          edge = 0xfde047;
+          emissive = 0.72;
+        } else if (s === deleteTarget && deleteProgress > 0.05) {
+          color = 0xef4444;
+          edge = 0xfca5a5;
+          emissive = 0.65;
+        } else if (s === grabbedStruct) {
+          color = 0x22c55e;
+          edge = 0x86efac;
+          emissive = 0.65;
+        } else if (s === palmTarget && palmActiveOp === "RESIZE") {
+          color = 0xf59e0b;
+          edge = 0xfde68a;
+          emissive = 0.60;
+        } else if (s === hoveredStruct) {
+          color = 0x38bdf8;
+          edge = 0xffffff;
+          emissive = 0.55;
+        } else if (s === selectedStruct) {
+          edge = 0xa5f3fc;
+          emissive = 0.45;
+        }
+
+        for (const m of s.materials) {
+          m.color.setHex(color);
+          m.emissive.setHex(color);
+          m.emissiveIntensity = emissive;
+        }
+        for (const em of s.edgeMaterials) {
+          em.color.setHex(edge);
+        }
+        s.pad.material.opacity = s === grabbedStruct ? 0.75 : 0.0;
+      }
+
+      const shown = grabbedStruct || hoveredStruct || selectedStruct;
+      elTarget.textContent = shown ? `${shown.name} (${shown.category})` : "None";
+    }
+
+    function deleteStructure(s) {
+      if (!s || s.deleted || s.dissolving) return;
+      s.dissolving = true;
+      dissolving.push({ struct: s, progress: 0 });
+      undoStack.push(s);
+      if (hoveredStruct === s) hoveredStruct = null;
+      if (selectedStruct === s) selectedStruct = null;
+      if (grabbedStruct === s) grabbedStruct = null;
+      deleteTarget = null;
+      deleteProgress = 0;
+      deleteCooldownUntil = performance.now() + 650;
+      updateCountsUI();
+      updateHighlights();
+    }
+
+    function undoDelete() {
+      if (isFinalized || undoStack.length === 0) return;
+      const s = undoStack.pop();
+      s.deleted = false;
+      s.dissolving = false;
+      s.group.visible = true;
+      s.group.scale.set(1, 1, 1);
+      s.group.position.y = 0;
+      s.targetY = 0;
+      selectedStruct = s;
+      updateCountsUI();
+      updateHighlights();
+    }
+
+    function toggleFinalize() {
+      isFinalized = !isFinalized;
+      grabbedStruct = null;
+      palmActiveOp = null;
+      deleteTarget = null;
+      deleteProgress = 0;
+      elReticleWrap.classList.remove("grabbing", "deleting");
+
+      if (isFinalized) {
+        rebuildSynthesisBeams();
+        synthesisGroup.visible = true;
+        btnFinalize.classList.add("active-btn");
+        btnFinalize.textContent = "Resume Edit (Space)";
+
+        const { core, clutter } = getCounts();
+        if (clutter <= 2 && core >= 3) {
+          elBanner.classList.add("show", "gold");
+          elBannerTitle.textContent = "NEW ELEMENT SYNTHESIZED — ARC CORE ISOLATED";
+          elBannerSub.textContent = `Core nodes locked (${core}) · Give Thumbs Up to return to edit mode`;
+        } else {
+          elBanner.classList.remove("gold");
+          elBanner.classList.add("show");
+          elBannerTitle.textContent = "CITY BLUEPRINT FINALIZED";
+          elBannerSub.textContent = `Tip: Delete roads & clutter (${clutter} left) before Thumbs Up to isolate the Arc Core`;
+        }
+      } else {
+        synthesisGroup.visible = false;
+        elBanner.classList.remove("show", "gold");
+        btnFinalize.classList.remove("active-btn");
+        btnFinalize.textContent = "Finalize (Space)";
+      }
+      updateHighlights();
+    }
+
+    function resetCity() {
+      if (isFinalized) toggleFinalize();
+      hoveredStruct = null;
+      selectedStruct = null;
+      grabbedStruct = null;
+      palmActiveOp = null;
+      deleteTarget = null;
+      deleteProgress = 0;
+      targetCamDist = 10.5;
+      targetCamPitch = 0.56;
+      cityGroup.rotation.y = 0;
+      buildCity();
+      updateCountsUI();
+      updateHighlights();
+    }
+
+    btnPalm.addEventListener("click", () => {
+      palmModeIdx = (palmModeIdx + 1) % PALM_MODES.length;
+      btnPalm.textContent = `Palm: ${PALM_MODES[palmModeIdx]}`;
+    });
+    document.getElementById("btn-undo").addEventListener("click", undoDelete);
+    btnFinalize.addEventListener("click", toggleFinalize);
+    document.getElementById("btn-reset").addEventListener("click", resetCity);
+
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "KeyZ") undoDelete();
+      else if (e.code === "KeyR") resetCity();
+      else if (e.code === "Space") { e.preventDefault(); toggleFinalize(); }
+    });
+
+    // Mouse fallback for quick inspection
+    let draggingMouse = false, lastMX = 0, lastMY = 0;
+    renderer.domElement.addEventListener("mousedown", (e) => {
+      draggingMouse = true; lastMX = e.clientX; lastMY = e.clientY;
+    });
+    window.addEventListener("mouseup", () => { draggingMouse = false; });
+    window.addEventListener("mousemove", (e) => {
+      if (!draggingMouse) return;
+      cityGroup.rotation.y += (e.clientX - lastMX) * 0.006;
+      targetCamPitch = clamp(targetCamPitch + (e.clientY - lastMY) * 0.004, 0.22, 1.15);
+      lastMX = e.clientX; lastMY = e.clientY;
+    });
+    window.addEventListener("wheel", (e) => {
+      targetCamDist = clamp(targetCamDist + e.deltaY * 0.006, 4.2, 15.5);
+    }, { passive: true });
+
+    // Initialize city
+    buildCity();
+    updateCountsUI();
+    updateHighlights();
+
+    // =========================================================================
+    // 6. HANDLE PYTHON WEBSOCKET GESTURE STREAM
+    // =========================================================================
+    function getActiveHitMeshes() {
+      const list = [];
+      for (const s of structures) {
+        if (!s.deleted && !s.dissolving) list.push(...s.hitMeshes);
+      }
+      return list;
+    }
+
+    function applyGesturePacket(msg) {
+      currentAction = msg.action;
+      elGesture.textContent = `${msg.gesture.replace("_", " ")} (${Math.round(msg.confidence * 100)}%)`;
+
+      // Update reticle position
+      const cx = msg.cursor.x;
+      const cy = msg.cursor.y;
+      elReticleWrap.style.left = `${cx * window.innerWidth}px`;
+      elReticleWrap.style.top = `${cy * window.innerHeight}px`;
+
+      // Raycast against active structures
+      pointerNdc.set(cx * 2 - 1, -(cy * 2 - 1));
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(getActiveHitMeshes(), false);
+      hoveredStruct = hits.length > 0 ? hits[0].object.userData.structure : null;
+
+      // 1. THUMBS UP -> Finalize / Synthesize
+      if (msg.action === "FINALIZE" || msg.action === "NEXT_OBJECT") {
+        elAction.textContent = "FINALIZE";
+        toggleFinalize();
+        return;
+      }
+
+      // 2. PEACE SIGN -> Zoom camera (works in both Edit and Finalized modes)
+      if (msg.action === "SCALE_MOVE") {
+        targetCamDist = clamp(targetCamDist + msg.delta.dy * 15.0, 4.2, 15.5);
+        elAction.textContent = "ZOOM CAMERA";
+        elReticleLabel.textContent = "ZOOM";
+        return;
+      }
+
+      // In Finalized mode, Open Palm still lets you inspect/orbit the synthesized core
+      if (isFinalized) {
+        if (msg.action === "ROTATE_MOVE") {
+          cityGroup.rotation.y += msg.delta.dx * 5.5;
+          targetCamPitch = clamp(targetCamPitch + msg.delta.dy * 1.6, 0.22, 1.15);
+          elAction.textContent = "ORBIT CORE";
+        } else {
+          elAction.textContent = "FINALIZED";
+        }
+        elReticleLabel.textContent = "";
+        return;
+      }
+
+      // 3. PINCH -> Grab & Move structure across city floor
+      if (msg.action === "GRAB_START") {
+        const pick = hoveredStruct || selectedStruct;
+        if (pick && !pick.deleted) {
+          grabbedStruct = pick;
+          selectedStruct = pick;
+          grabbedStruct.targetY = 0.35;
+          elReticleWrap.classList.add("grabbing");
+        }
+        elAction.textContent = "GRAB START";
+      } else if (msg.action === "GRAB_MOVE" && grabbedStruct) {
+        // Transform screen-space hand delta into rotated cityGroup local XZ coordinates
+        const wx = msg.delta.dx * 12.5;
+        const wz = msg.delta.dy * 12.5;
+        const cos = Math.cos(-cityGroup.rotation.y);
+        const sin = Math.sin(-cityGroup.rotation.y);
+        const localDx = wx * cos - wz * sin;
+        const localDz = wx * sin + wz * cos;
+
+        let nx = grabbedStruct.group.position.x + localDx;
+        let nz = grabbedStruct.group.position.z + localDz;
+        const r = Math.hypot(nx, nz);
+        if (r > 4.65) {
+          nx = (nx / r) * 4.65;
+          nz = (nz / r) * 4.65;
+        }
+        grabbedStruct.group.position.x = nx;
+        grabbedStruct.group.position.z = nz;
+        elAction.textContent = "MOVE STRUCTURE";
+        elReticleLabel.textContent = "MOVING";
+      } else if (msg.action === "GRAB_END") {
+        if (grabbedStruct) {
+          grabbedStruct.targetY = 0.0;
+          grabbedStruct = null;
+        }
+        elReticleWrap.classList.remove("grabbing");
+        elAction.textContent = "GRAB RELEASE";
+      }
+
+      // 4. OPEN PALM -> Resize Structure Dimensions OR Orbit Hologram
+      else if (msg.action === "ROTATE_START") {
+        const mode = PALM_MODES[palmModeIdx];
+        if (mode === "RESIZE" || (mode === "AUTO" && hoveredStruct)) {
+          palmTarget = hoveredStruct || selectedStruct;
+          if (palmTarget && !palmTarget.deleted) {
+            selectedStruct = palmTarget;
+            palmActiveOp = "RESIZE";
+          } else {
+            palmActiveOp = "ORBIT";
+          }
+        } else {
+          palmTarget = null;
+          palmActiveOp = "ORBIT";
+        }
+        elAction.textContent = palmActiveOp === "RESIZE" ? "RESIZE START" : "ORBIT START";
+      } else if (msg.action === "ROTATE_MOVE") {
+        if (palmActiveOp === "RESIZE" && palmTarget && !palmTarget.deleted) {
+          const nextW = clamp(palmTarget.group.scale.x * (1 + msg.delta.dx * 2.8), 0.45, 2.4);
+          const nextH = clamp(palmTarget.group.scale.y * (1 - msg.delta.dy * 3.4), 0.35, 3.2);
+          palmTarget.group.scale.set(nextW, nextH, nextW);
+          elAction.textContent = "RESIZE DIMENSIONS";
+          elReticleLabel.textContent = `W:${nextW.toFixed(1)} H:${nextH.toFixed(1)}`;
+        } else {
+          cityGroup.rotation.y += msg.delta.dx * 5.2;
+          targetCamPitch = clamp(targetCamPitch + msg.delta.dy * 1.6, 0.22, 1.15);
+          elAction.textContent = "ORBIT CITY";
+          elReticleLabel.textContent = "ORBIT";
+        }
+      }
+
+      // 5. POINTING -> Aim & Hold-to-Delete (timer ticks in animate loop)
+      else if (msg.action === "POINT_MOVE") {
+        if (hoveredStruct) selectedStruct = hoveredStruct;
+        elAction.textContent = hoveredStruct ? "LOCKING DELETE" : "AIMING";
+      } else {
+        palmActiveOp = null;
+        palmTarget = null;
+        elAction.textContent = msg.action;
+        elReticleLabel.textContent = "";
+      }
+
+      updateHighlights();
+    }
+
+    // =========================================================================
+    // 7. WEBSOCKET CLIENT WITH AUTO-RECONNECT & RTT PING
+    // =========================================================================
+    let ws = null;
+    let msgCount = 0;
+    let currentRtt = "--";
+
+    setInterval(() => {
+      elPerf.textContent = `${msgCount} Hz | ${currentRtt} ms`;
+      msgCount = 0;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "ping", t: performance.now() }));
+      }
+    }, 1000);
+
+    function connect() {
+      ws = new WebSocket("ws://127.0.0.1:8765");
+      ws.onopen = () => {
+        elStatus.textContent = "CONNECTED";
+        elStatus.className = "badge ok";
+      };
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === "pong") {
+          currentRtt = (performance.now() - msg.t).toFixed(1);
+          return;
+        }
+        if (msg.type === "gesture_frame") {
+          msgCount += 1;
+          applyGesturePacket(msg);
+          if (msg.seq % 10 === 0 && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "ack", t_py: msg.t_py }));
+          }
+        }
+      };
+      ws.onclose = () => {
+        elStatus.textContent = "RECONNECTING";
+        elStatus.className = "badge warn";
+        setTimeout(connect, 1500);
+      };
+    }
+    connect();
+
+    // =========================================================================
+    // 8. ANIMATION & RENDER LOOP
+    // =========================================================================
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    let lastTime = performance.now();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const now = performance.now();
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      // Smooth camera zoom & pitch
+      camDist += (targetCamDist - camDist) * Math.min(dt * 10, 1);
+      camPitch += (targetCamPitch - camPitch) * Math.min(dt * 10, 1);
+      camera.position.set(
+        0,
+        Math.sin(camPitch) * camDist,
+        Math.cos(camPitch) * camDist
+      );
+      camera.lookAt(0, 0.55, 0);
+
+      // Gentle ambient motion
+      holoParticles.rotation.y += dt * 0.08;
+      if (isFinalized) {
+        cityGroup.rotation.y += dt * 0.45;
+        reactorRings[0].rotation.x += dt * 1.4;
+        reactorRings[0].rotation.y += dt * 0.9;
+        reactorRings[1].rotation.y -= dt * 1.2;
+        reactorRings[1].rotation.z += dt * 0.8;
+        reactorRings[2].rotation.x -= dt * 0.7;
+        reactorRings[2].rotation.z -= dt * 1.1;
+        polarGrid.material.opacity = 0.14;
+      } else {
+        polarGrid.material.opacity = 0.38;
+      }
+
+      // Smooth hover/drop lift on structures + spin inner core nodes
+      for (const s of structures) {
+        if (s.deleted) continue;
+        s.group.position.y += (s.targetY - s.group.position.y) * Math.min(dt * 14, 1);
+        if (s.coreNode) {
+          s.coreNode.rotation.y += dt * (isFinalized ? 3.2 : 1.0);
+          s.coreNode.scale.setScalar(isFinalized ? 1.45 : 1.0);
+        }
+      }
+
+      // Dissolve animation for deleted structures
+      for (let i = dissolving.length - 1; i >= 0; i--) {
+        const item = dissolving[i];
+        item.progress += dt / 0.26;
+        const p = Math.min(item.progress, 1);
+        const shrink = Math.max(1 - p, 0.001);
+        item.struct.group.scale.set(shrink, 1 + p * 0.7, shrink);
+        item.struct.group.position.y += dt * 2.2;
+        if (p >= 1) {
+          item.struct.deleted = true;
+          item.struct.dissolving = false;
+          item.struct.group.visible = false;
+          dissolving.splice(i, 1);
+        }
+      }
+
+      // Pointing hold-to-delete lock-on timer
+      if (
+        !isFinalized &&
+        currentAction === "POINT_MOVE" &&
+        hoveredStruct &&
+        !hoveredStruct.deleted &&
+        now >= deleteCooldownUntil
+      ) {
+        if (deleteTarget !== hoveredStruct) {
+          deleteTarget = hoveredStruct;
+          deleteProgress = 0;
+        }
+        deleteProgress = Math.min(deleteProgress + dt / DELETE_HOLD_SEC, 1.0);
+        elReticleWrap.classList.add("deleting");
+        elReticleLabel.textContent = `DELETING ${Math.round(deleteProgress * 100)}%`;
+        if (deleteProgress >= 1.0) {
+          deleteStructure(deleteTarget);
+          elReticleWrap.classList.remove("deleting");
+          elReticleLabel.textContent = "DELETED";
+        }
+      } else {
+        if (deleteProgress > 0) {
+          deleteProgress = Math.max(deleteProgress - dt * 3.5, 0);
+          if (deleteProgress === 0) {
+            deleteTarget = null;
+            elReticleWrap.classList.remove("deleting");
+            if (currentAction === "POINT_MOVE") elReticleLabel.textContent = "";
+          }
+        }
+      }
+      elReticleProg.style.strokeDashoffset = (RING_CIRC * (1 - deleteProgress)).toFixed(2);
+
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
