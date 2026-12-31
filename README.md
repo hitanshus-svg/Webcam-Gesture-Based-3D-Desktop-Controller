@@ -89,3 +89,38 @@ Python, OpenCV, MediaPipe, websockets, Three.js
 
 **Stretch Goal**
 Desktop controls using PyAutoGUI.
+
+
+## Running and Testing Gesture Recognition
+
+### Setup
+```
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+python hand_tracking.py
+```
+The first run downloads the MediaPipe hand model automatically. Press `q` to quit.
+
+### Gestures
+
+| Gesture | How to make it |
+|---|---|
+| Pinch | Touch thumb tip to index tip |
+| Open Palm | Index, middle, ring and pinky fingers up |
+| Pointing | Only the index finger up |
+| Peace Sign | Index and middle fingers up, the others folded |
+
+### What to check
+- The skeleton follows your hand at about 30 FPS.
+- The gesture name stays steady and does not flicker while you hold a pose.
+- The yellow circle follows the point between thumb and index fingertips smoothly.
+
+### Tuning
+These settings are at the top of `gestures.py`:
+
+| Setting | Effect |
+|---|---|
+| `PINCH_THRESHOLD` | Higher accepts looser pinches, lower needs fingers closer together |
+| `DEBOUNCE_FRAMES` | Higher is more stable but slower to react |
+| `SMOOTHING_ALPHA` | Lower is smoother but lags behind the hand |
