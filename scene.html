@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gesture 3D Scene</title>
+<style>
+  :root {
+    --bg: #14181d;
+    --panel: rgba(10, 12, 15, 0.72);
+    --text: #e6e9ed;
+    --muted: #98a1ab;
+    --ok: #5fd08a;
+    --off: #e8695c;
+  }
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  #hud {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    min-width: 220px;
+    padding: 12px 16px;
+    background: var(--panel);
+    border-radius: 6px;
+    font-size: 15px;
+    line-height: 1.7;
+  }
+  #hud .label { color: var(--muted); }
+  #conn.on { color: var(--ok); }
+  #conn.off { color: var(--off); }
+  #help {
+    position: fixed;
+    bottom: 16px;
+    left: 16px;
+    padding: 8px 14px;
+    background: var(--panel);
+    border-radius: 6px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div><span class="label">Connection:</span> <span id="conn" class="off">disconnected</span></div>
+  <div><span class="label">Gesture:</span> <span id="gesture">None</span></div>
+  <div><span class="label">Cube:</span> <span id="state">free</span></div>
+</div>
+<div id="help">Pinch to grab the cube, then move your hand to move it.</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+  const WS_URL = "ws://localhost:8765";
+  const IDLE_COLOR = 0x5b8def;
+  const GRAB_COLOR = 0xf2a03d;
+  const FOLLOW_SPEED = 0.25;   // 0-1, how quickly the cube follows the hand
+
+  // ---- Scene setup ------------------------------------------------------
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x14181d);
+
+  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+  camera.position.z = 8;
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  document.body.appendChild(renderer.domElement);
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.8);
+  sun.position.set(3, 5, 6);
+  scene.add(sun);
+
+  const grid = new THREE.GridHelper(40, 40, 0x2c343d, 0x222930);
+  grid.position.y = -4.5;
+  scene.add(grid);
+
+  // The object we control
+  const cube = new THREE.Mesh(
+    new THREE.BoxGeometry(2, 2, 2),
+    new THREE.MeshStandardMaterial({ color: IDLE_COLOR })
+  );
+  cube.add(new THREE.LineSegments(
+    new THREE.EdgesGeometry(cube.geometry),
+    new THREE.LineBasicMaterial({ color: 0xffffff })
+  ));
+  scene.add(cube);
+
+  // A small marker that shows where the hand is
+  const cursor = new THREE.Mesh(
+    new THREE.SphereGeometry(0.15, 16, 16),
+    new THREE.MeshBasicMaterial({ color: 0xffe066 })
+  );
+  cursor.visible = false;
+  scene.add(cursor);
+
+  // ---- Hand to world mapping --------------------------------------------
+  function viewSize() {
+    const h = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.z;
+    return { w: h * camera.aspect, h: h };
+  }
+
+  // Webcam coordinates (0-1, top-left origin) -> 3D coordinates at z = 0
+  function handToWorld(x, y) {
+    const v = viewSize();
+    return new THREE.Vector3((x - 0.5) * v.w, -(y - 0.5) * v.h, 0);
+  }
+
+  function clampToView(vec) {
+    const v = viewSize();
+    vec.x = THREE.MathUtils.clamp(vec.x, -v.w / 2 + 1, v.w / 2 - 1);
+    vec.y = THREE.MathUtils.clamp(vec.y, -v.h / 2 + 1, v.h / 2 - 1);
+    return vec;
+  }
+
+  // ---- Interaction state ------------------------------------------------
+  let grabbing = false;
+  const grabOffset = new THREE.Vector3();
+  const target = cube.position.clone();
+
+  function handleMessage(msg) {
+    if (!msg.hand) {
+      cursor.visible = false;
+      grabbing = false;
+      return;
+    }
+
+    const pos = handToWorld(msg.x, msg.y);
+    cursor.visible = true;
+    cursor.position.copy(pos);
+
+    if (msg.gesture === "Pinch") {
+      if (!grabbing) {
+        // Remember the gap between hand and cube so the cube does not jump
+        grabbing = true;
+        grabOffset.copy(cube.position).sub(pos);
+      }
+      target.copy(pos).add(grabOffset);
+      clampToView(target);
+    } else {
+      grabbing = false;
+    }
+  }
+
+  // ---- HUD --------------------------------------------------------------
+  const connEl = document.getElementById("conn");
+  const gestureEl = document.getElementById("gesture");
+  const stateEl = document.getElementById("state");
+
+  function setConnected(isConnected) {
+    connEl.textContent = isConnected ? "connected" : "disconnected";
+    connEl.className = isConnected ? "on" : "off";
+  }
+
+  function updateHud(msg) {
+    gestureEl.textContent = msg ? msg.gesture : "None";
+    stateEl.textContent = grabbing ? "grabbed" : "free";
+  }
+
+  // ---- WebSocket (reconnects automatically) -----------------------------
+  function connect() {
+    const ws = new WebSocket(WS_URL);
+
+    ws.onopen = () => setConnected(true);
+
+    ws.onmessage = (event) => {
+      const msg = JSON.parse(event.data);
+      handleMessage(msg);
+      updateHud(msg);
+    };
+
+    ws.onclose = () => {
+      setConnected(false);
+      cursor.visible = false;
+      grabbing = false;
+      updateHud(null);
+      setTimeout(connect, 2000);
+    };
+
+    ws.onerror = () => ws.close();
+  }
+  connect();
+
+  // ---- Render loop ------------------------------------------------------
+  function animate() {
+    requestAnimationFrame(animate);
+    cube.position.lerp(target, FOLLOW_SPEED);
+    cube.material.color.setHex(grabbing ? GRAB_COLOR : IDLE_COLOR);
+    renderer.render(scene, camera);
+  }
+  animate();
+
+  window.addEventListener("resize", () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+</script>
+</body>
+</html>

@@ -89,3 +89,71 @@ Python, OpenCV, MediaPipe, websockets, Three.js
 
 **Stretch Goal**
 Desktop controls using PyAutoGUI.
+
+
+## Running and Testing Gesture Recognition
+
+### Setup
+```
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+python hand_tracking.py
+```
+The first run downloads the MediaPipe hand model automatically. Press `q` to quit.
+
+### Gestures
+
+| Gesture | How to make it |
+|---|---|
+| Pinch | Touch thumb tip to index tip |
+| Open Palm | Index, middle, ring and pinky fingers up |
+| Pointing | Only the index finger up |
+| Peace Sign | Index and middle fingers up, the others folded |
+
+### What to check
+- The skeleton follows your hand at about 30 FPS.
+- The gesture name stays steady and does not flicker while you hold a pose.
+- The yellow circle follows the point between thumb and index fingertips smoothly.
+
+### Tuning
+These settings are at the top of `gestures.py`:
+
+| Setting | Effect |
+|---|---|
+| `PINCH_THRESHOLD` | Higher accepts looser pinches, lower needs fingers closer together |
+| `DEBOUNCE_FRAMES` | Higher is more stable but slower to react |
+| `SMOOTHING_ALPHA` | Lower is smoother but lags behind the hand |
+
+
+## Controlling the 3D Scene
+
+The Python program sends the current gesture and hand position to a Three.js page over a WebSocket.
+
+### How to run
+1. Start the tracker: `python hand_tracking.py`
+2. Open `scene.html` in a browser (double-click it, or run `start scene.html`)
+3. The panel in the browser should say `connected`
+
+The page loads Three.js from the internet, so an internet connection is needed.
+
+### Gesture controls
+
+| Gesture | Action in the 3D scene |
+|---|---|
+| Pinch | Grab the cube and move it with your hand |
+| Pointing | Rotate the cube (move your hand left, right, up or down) |
+| Peace Sign | Scale the cube (hand up is bigger, hand down is smaller) |
+| Open Palm | Release the cube; hold for 1.5 seconds to reset it |
+
+The cube changes color by mode: blue is free, orange is grabbed, green is rotating and purple is scaling.
+
+### Tuning
+These constants are at the top of the script in `scene.html`:
+
+| Setting | Effect |
+|---|---|
+| `FOLLOW_SPEED` | How quickly the cube follows the hand |
+| `ROTATE_SPEED` | How far the cube turns for a given hand movement |
+| `SCALE_SENSITIVITY` | How fast the size changes |
+| `HOLD_RESET_MS` | How long Open Palm must be held to reset |

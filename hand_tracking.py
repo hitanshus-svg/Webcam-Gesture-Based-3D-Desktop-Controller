@@ -1,4 +1,5 @@
-"""Webcam + MediaPipe Hand Landmarker with skeleton overlay and gesture name.
+"""Webcam + MediaPipe Hand Landmarker with skeleton overlay, stable gesture
+recognition (Pinch, Open Palm, Pointing, Peace Sign) and smoothed hand position.
 
 Press 'q' in the video window to quit.
 """
@@ -11,7 +12,13 @@ import mediapipe as mp
 from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision
 
-from gestures import classify_gesture
+from gestures import (
+    GestureDebouncer,
+    PositionSmoother,
+    classify_gesture,
+    hand_position,
+    pinch_ratio,
+)
 
 MODEL_PATH = "hand_landmarker.task"
 MODEL_URL = (
@@ -60,6 +67,9 @@ def main():
         print("Could not open the webcam. Close other apps using it and try again.")
         return
 
+    debouncer = GestureDebouncer()
+    smoother = PositionSmoother()
+
     prev_time = time.time()
     with vision.HandLandmarker.create_from_options(options) as landmarker:
         while True:
@@ -68,19 +78,27 @@ def main():
                 break
 
             frame = cv2.flip(frame, 1)  # mirror view
+            h, w, _ = frame.shape
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
 
             timestamp_ms = int(time.time() * 1000)
             result = landmarker.detect_for_video(mp_image, timestamp_ms)
 
-            gesture = "None"
             if result.hand_landmarks:
                 hand = result.hand_landmarks[0]
                 draw_hand(frame, hand)
-                gesture = classify_gesture(hand)
+
+                gesture = debouncer.update(classify_gesture(hand))
+
+                sx, sy = smoother.update(*hand_position(hand))
+                cv2.circle(frame, (int(sx * w), int(sy * h)), 10, (0, 255, 255), 2)
                 status = "Hand: detected"
+                cv2.putText(frame, f"Pinch ratio: {pinch_ratio(hand):.2f}", (10, 120),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (200, 200, 200), 2)
             else:
+                gesture = debouncer.update("None")
+                smoother.reset()
                 status = "Hand: not detected"
 
             now = time.time()
