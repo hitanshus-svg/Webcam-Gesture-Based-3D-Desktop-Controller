@@ -1,55 +1,104 @@
-# Webcam-Gesture-Based-3D/Desktop-Controller
+# Webcam Gesture 3D Controller
 
-A real-time Computer Vision project that turns an ordinary laptop webcam into a futuristic gesture-based controller. Using natural hand movements, users can interact with their computer or virtual 3D environments without requiring a mouse, keyboard, or additional hardware.
+Control a 3D cube in mid-air with hand gestures, using only a laptop webcam.
 
-Powered by **Python, OpenCV, and Google MediaPipe**, the system tracks 21 hand landmarks in real time and recognizes gestures such as Pinch, Open Palm, Peace Sign, and Pointing. These gestures are translated into actions like grabbing, moving, rotating, and scaling objects in a virtual 3D environment.
+## Features
+
+- Real-time tracking of 21 hand landmarks
+- Gesture recognition with hand-written geometry rules
+- Grab, move, resize, rotate and recolour a 3D cube
+- Live camera preview with the hand skeleton, inside the 3D window
+- HUD showing gesture, confidence and FPS
+- Resizable window
+- Smoothing to reduce gesture flicker
 
 ## Tech Stack
 
-- **Programming Language:** Python
-- **Computer Vision:** OpenCV
-- **Hand Tracking:** Google MediaPipe
-- **Gesture Recognition:** Landmark geometry, distance and angle-based calculations
-- **3D Integration:** Three.js / Unity / PyGame
-- **Communication (Optional):** Python WebSockets
-- **Desktop Controls (Optional):** PyAutoGUI
+| Part | Tool |
+|---|---|
+| Language | Python |
+| Webcam and drawing | OpenCV |
+| Hand tracking | Google MediaPipe Hand Landmarker |
+| Window and events | PyGame |
+| 3D rendering | PyOpenGL |
 
-## Prerequisites & What You'll Learn
+## Gestures
 
-- **Prerequisites:** Basic Python knowledge (variables, loops, functions). No prior Computer Vision experience required.
-- **What You'll Learn:** Real-time webcam processing, hand landmark detection, gesture classification, coordinate mapping, gesture smoothing, and connecting Computer Vision systems to interactive 3D environments.
+| Gesture | How to make it | Action |
+|---|---|---|
+| Closed fist | All four fingers curled | Grab and move the cube, rotation freezes |
+| Pinch | Thumb tip touching index tip | Move hand up or down to resize |
+| Pointing up | Only index finger open, upwards | Spin faster |
+| Victory | Index and middle fingers open | Tumble faster |
+| Thumbs up | Fist with thumb straight up | Turn cube orange |
+| Thumbs down | Fist with thumb straight down | Turn cube green |
+| Open palm | All fingers and thumb open | No action (releases the cube) |
 
-## 4-Week Roadmap (Learn + Build)
+The cube rotates slowly by default.
 
-- **Week 1 — Webcam & Hand Tracking Setup:** Set up Python, OpenCV, and MediaPipe. Access the laptop webcam and display all 21 hand landmarks with a live skeleton overlay.
-  - *Milestone:* Smooth real-time hand tracking at approximately 30 FPS on a normal CPU.
+## Project Structure
 
-- **Week 2 — Gesture Recognition (Core MVP):** Implement geometric rules to recognize 3–4 gestures: Pinch, Open Palm, Peace Sign, and Pointing. Add smoothing and debouncing to avoid accidental or flickering detections.
-  - *Milestone:* Live on-screen gesture recognition with stable detection.
+```
+.
+├── app.py                       # 3D scene, controls and HUD
+├── tools/
+│   ├── gesture_func.py          # gesture rules
+│   ├── gesture_recog.py         # camera, MediaPipe, smoothing
+│   └── hand_landmarker.task     # MediaPipe model
+├── .gitignore
+├── requirements.txt
+└── README.md
+```
 
-- **Week 3 — 3D / Computer Control Integration:** Connect recognized gestures to an interactive environment. Use Three.js with WebSockets or Unity to grab, move, rotate, and scale virtual objects. Alternatively, use PyAutoGUI for desktop controls.
-  - *Milestone:* Successfully interact with a virtual 3D object or computer application using webcam gestures.
+## Setup (Windows PowerShell)
 
-- **Week 4 — Polish & Demo:** Improve tracking stability, add a clean HUD displaying the active gesture and tracking status, tune sensitivity, and test under different lighting conditions.
-  - *Milestone:* A polished gesture controller ready for demonstration.
+You need Python and a webcam. From the project folder:
 
-## How to Get Started & Contribute
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python app.py
+```
 
-1. **Fork** this repository to your own GitHub account.
-2. Open an **initial Pull Request (PR) against `main`** containing just a `README.md` with your brief implementation plan and proposed approach. It doesn't need to be final yet.
-3. Once your initial PR is submitted, a separate branch named after your GitHub username will be created in this repository, and your PR will be redirected to that branch.
-4. For all subsequent work, submit PRs targeting **your own branch** (not `main`) with small, clear commits.
+Close the window to quit.
 
-## Learning & Implementation Resources
 
-- **MediaPipe Hand Landmarker:** [Google MediaPipe Hands Guide](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker)
-- **OpenCV:** [freeCodeCamp OpenCV Python Tutorial](https://www.youtube.com/watch?v=oXlwWbU8l2o)
-- **Three.js:** [Three.js Fundamentals](https://threejs.org/manual/#en/fundamentals)
-- **Python WebSockets:** [WebSockets Documentation](https://websockets.readthedocs.io/)
-- **PyAutoGUI:** [PyAutoGUI Documentation](https://pyautogui.readthedocs.io/en/latest/)
+## How It Works
 
-## Deliverables
+1. OpenCV reads a frame and mirrors it.
+2. MediaPipe finds 21 landmarks on one hand.
+3. `classify()` applies the geometry rules.
+4. The most common gesture of the last 7 frames is chosen.
+5. PyOpenGL draws the cube, camera preview and HUD.
 
-- Working webcam-based gesture controller with 3–4 stable gestures using Python, OpenCV, and MediaPipe.
-- Interactive 3D scene (Three.js/Unity) or desktop controller supporting gesture-based interaction.
-- Clean GitHub repository with `README.md`, short project notes (tools used, challenges faced, and what you learned), and a 2-minute demo video showing the hand movements and corresponding screen interactions.
+### Gesture Maths
+
+- **Palm size:** distance from wrist (0) to middle finger base (9). It scales thresholds with distance from the camera.
+- **Finger open:** the tip is farther from the wrist than its middle joint.
+- **Pinch:** `d(4, 8) < 0.3 × palm`, with the index tip away from the wrist.
+- **Open thumb (palm):** `(P4 − P5) · (P5 − P17) > 0`.
+- **Straight thumb:** `d(2, 4) > 0.9 × (d(2, 3) + d(3, 4))`.
+- **Thumbs up/down:** straight thumb with its tip clearly above or below the rest of the hand.
+
+**Confidence** is the share of recent frames that agree on the gesture. It is not a model probability.
+
+## Tuning
+
+| Value | Where | Effect |
+|---|---|---|
+| `0.3` (pinch) | `gesture_func.py` | Higher makes pinch easier |
+| `0.3` (margin) | `gesture_func.py` | Lower makes thumbs up/down easier |
+| `maxlen=7` | `gesture_recog.py` | Higher is steadier but slower |
+| `13`, `10` | `app.py` | Movement sensitivity |
+
+## Troubleshooting
+
+- **Camera does not open:** close other apps using it, or try `cv.VideoCapture(1)`.
+- **Model not found:** run the program from the project root.
+- **Poor detection:** use good lighting and keep your whole hand in view.
+
+## Limitations
+
+- Tracks one hand only
+- Thumbs up/down need a clearly vertical thumb
